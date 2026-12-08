@@ -18,6 +18,7 @@ Working prototype, now deployed: the backend runs on Render and the static front
 - Live backend verified: `POST https://resume-analyzer-yj0r.onrender.com/check-resume` (Render, Docker runtime) returned HTTP 200 with `{"totalKeywords":[...],"unMatchedKeywords":["kubernetes"],"matchPercentage":"83.33% of keywords matched"}`.
 - Live frontend: `https://resumeanalyzer-srk-8991.vercel.app` serves the upload page at the root URL (Vercel Hobby, no build step, no Git history imported into a new repo).
 - No automated tests exist; `src/test` is absent.
+- React frontend (branch `feat/react-frontend`, 2026-12-08): `npm run build` inside `frontend/` succeeded (Vite + React + Tailwind v4, 2222 modules) and the built bundle contains the env-injected `VITE_API_URL` endpoint. Browser end-to-end flow and `npm run dev` were not exercised.
 
 ## Completed features
 
@@ -36,10 +37,11 @@ Only items verified by execution are marked verified.
 | Static upload form and fetch call | Implemented, API verified | Code inspected; browser end-to-end flow not re-run in this pass |
 | Backend deployed to Render | Verified | `https://resume-analyzer-yj0r.onrender.com/check-resume` returned HTTP 200 with JSON |
 | Frontend deployed to Vercel | Verified | `https://resumeanalyzer-srk-8991.vercel.app` serves `index.html` at the root URL |
+| React + Tailwind SPA in `frontend/` (branch `feat/react-frontend`) | Implemented, build verified | 3 routes (`/`, `/loading`, `/result`), dark glassmorphism UI, `npm run build` passes; not deployed, browser flow not run |
 
 ## In progress
 
-None. The repository has a single `main` branch and no active feature work.
+- Branch `feat/react-frontend`: premium React + Tailwind frontend in `frontend/` (committed, pushed). Root `index.html` (static UI) is untouched and still what the Vercel deployment serves. Next: deploy the React app, add SPA fallback routing, then retire the static page.
 
 ## Pending features (not started)
 
@@ -51,7 +53,7 @@ None. The repository has a single `main` branch and no active feature work.
 | Automated tests | Not started | No unit or integration tests |
 | Configurable CORS origin | Not started | CORS is `*`; only the port is configurable (via `PORT`) |
 | Custom domain | Not started | Default `onrender.com` / `vercel.app` hostnames are in use |
-| React UI | Not started | Current UI is plain HTML |
+| React UI deployment | In progress | Code complete in `frontend/` on `feat/react-frontend`; not yet deployed or wired to hosting |
 | Database and authentication | Not started | No persistence or user accounts |
 | OCR for scanned PDFs | Not started | No OCR dependency |
 | ATS formatting checks | Not started | No layout/format analysis |
@@ -97,8 +99,8 @@ Code inspection unless marked verified.
 
 ## Repository notes
 
-- Git: single commit `74ffa33 Initial commit` on branch `main`.
-- Untracked: `.opencode/` (third-party UI/UX skills, CC-BY-NC-4.0).
+- Git: `main` plus feature branch `feat/react-frontend` (React frontend work); previously a single commit `74ffa33 Initial commit` on `main`.
+- Untracked: `.opencode/` (third-party UI/UX skills, CC-BY-NC-4.0), `design.txt` (static HTML mockups for the 3 screens).
 - Tracked but should be removed from version control: `server.log`.
 - Ignored: `target/`, `.idea/`, `*.iml`.
 - No CI, linter, formatter, license file, or environment example exists.
