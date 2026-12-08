@@ -1,7 +1,14 @@
-FROM openjdk:17-oracle
+# Build stage: compile inside the image so the deployment does not depend on a local target/ folder.
+FROM maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /app
+COPY pom.xml .
+RUN mvn -B -q dependency:go-offline
+COPY src ./src
+RUN mvn -B -q package -DskipTests
+
+# Runtime stage
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+COPY --from=build /app/target/resumeatschecker.jar app.jar
 EXPOSE 8001
-ADD target/resumeatschecker.jar resumeatschecker.jar
-ADD src/main/resources/en-token.bin /app/src/main/resources/en-token.bin
-ADD src/main/resources/en-pos-maxent.bin /app/src/main/resources/en-pos-maxent.bin
-ADD src/main/resources/stopwords.txt /app/src/main/resources/stopwords.txt
-ENTRYPOINT ["java","-jar","/resumeatschecker.jar"]
+ENTRYPOINT ["java","-jar","/app/app.jar"]
