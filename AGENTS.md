@@ -2,7 +2,7 @@
 
 ## Project overview
 
-Resume Analyzer / ATS Checker (`Resume-ATS-Checker`, artifact `resumeatschecker`) is a Spring Boot REST service. It extracts text from an uploaded PDF resume with Apache PDFBox, extracts keywords from a pasted job description with Apache OpenNLP, and returns the percentage of job-description keywords found in the resume plus the unmatched keywords. The frontend is a standalone static page (`index5.html`) that calls the API.
+Resume Analyzer / ATS Checker (`Resume-ATS-Checker`, artifact `resumeatschecker`) is a Spring Boot REST service. It extracts text from an uploaded PDF resume with Apache PDFBox, extracts keywords from a pasted job description with Apache OpenNLP, and returns the percentage of job-description keywords found in the resume plus the unmatched keywords. The frontend is a standalone static page (`index.html`) that calls the API.
 
 Current state: single-endpoint prototype. No database, authentication, persistence, or automated tests. See `docs/tracking.md` for verified status.
 
@@ -13,7 +13,7 @@ Current state: single-endpoint prototype. No database, authentication, persisten
 - Apache PDFBox 2.0.24 + FontBox 2.0.24 (PDF text extraction)
 - Apache OpenNLP 2.1.1 (tokenizer and part-of-speech tagger)
 - Lombok (`@Data`, `@RequiredArgsConstructor`), Commons IO 2.11.0
-- Frontend: plain HTML/CSS/JavaScript (`index5.html`), no framework or build step
+- Frontend: plain HTML/CSS/JavaScript (`index.html`), no framework or build step
 - No database, ORM, auth provider, or message broker is used by the application
 
 ## Project structure
@@ -22,7 +22,7 @@ Current state: single-endpoint prototype. No database, authentication, persisten
 pom.xml
 Dockerfile
 README.md
-index5.html
+index.html
 src/main/java/com/resume/ats/check/
   AtsCheckerApplication.java          Spring Boot entry point
   controller/AtsCheckerController.java
@@ -113,7 +113,7 @@ java -jar target\resumeatschecker.jar
 curl.exe -s -F "file=@resume.pdf;type=application/pdf" -F "desc=Java Spring Boot SQL Docker" http://localhost:8001/check-resume
 ```
 
-- Frontend: `index5.html` calls `http://localhost:8001/check-resume`, so it can be served from any origin now that CORS is `*` (for example `npx http-server -a 127.0.0.1 -p 5500`). If CORS is restricted again, the page must be served from exactly the allowed origin; `file://` sends `Origin: null`.
+- Frontend: `index.html` calls the deployed backend at `https://resume-analyzer-yj0r.onrender.com/check-resume`. For local backend testing, point it back at `http://localhost:8001/check-resume`; CORS is `*`, so any origin works (for example `npx http-server -a 127.0.0.1 -p 5500`).
 
 ## Git and change-management rules
 

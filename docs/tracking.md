@@ -4,7 +4,7 @@ Last reviewed: 2026-12-08.
 
 ## Completion overview
 
-Working prototype. The core happy path is implemented and manually verified: upload a text-based PDF, paste a job description, receive keyword match results. The project is not production-ready: there are no automated tests, no input validation, no persistence or authentication, matching is a raw substring heuristic, and deployment is unverified.
+Working prototype, now deployed: the backend runs on Render and the static frontend on Vercel. The core happy path is implemented and manually verified: upload a text-based PDF, paste a job description, receive keyword match results. It is not production-ready: there are no automated tests, no input validation, no persistence or authentication, matching is a raw substring heuristic, and CORS is open to all origins.
 
 ## Verification evidence (2026-12-08)
 
@@ -15,6 +15,8 @@ Working prototype. The core happy path is implemented and manually verified: upl
   `{"totalKeywords":["java","developer","spring","boot","sql","docker","kubernetes","aws","rest","experience"],"unMatchedKeywords":["kubernetes","developer","aws"],"matchPercentage":"70.00% of keywords matched"}`
 - CORS preflight test (before the change): `Origin: http://127.0.0.1:5500` returned HTTP 200 with `Access-Control-Allow-Origin`; `Origin: null` returned HTTP 403.
 - Cloud-prep refactor verified: the repackaged JAR was started from `%TEMP%` (not the repository root); OpenNLP models and stopwords loaded from the classpath, the endpoint returned 200, and preflight with `Origin: https://example.com` returned `Access-Control-Allow-Origin: *`.
+- Live backend verified: `POST https://resume-analyzer-yj0r.onrender.com/check-resume` (Render, Docker runtime) returned HTTP 200 with `{"totalKeywords":[...],"unMatchedKeywords":["kubernetes"],"matchPercentage":"83.33% of keywords matched"}`.
+- Live frontend: `https://resumeanalyzer-srk-8991.vercel.app` serves the upload page at the root URL (Vercel Hobby, no build step, no Git history imported into a new repo).
 - No automated tests exist; `src/test` is absent.
 
 ## Completed features
@@ -32,6 +34,8 @@ Only items verified by execution are marked verified.
 | Classpath model + stopword loading | Verified | JAR served a request when launched from `%TEMP%`, not the repository root |
 | CORS for any origin (`*`) | Verified | Preflight with `Origin: https://example.com` returned 200 and `Access-Control-Allow-Origin: *` |
 | Static upload form and fetch call | Implemented, API verified | Code inspected; browser end-to-end flow not re-run in this pass |
+| Backend deployed to Render | Verified | `https://resume-analyzer-yj0r.onrender.com/check-resume` returned HTTP 200 with JSON |
+| Frontend deployed to Vercel | Verified | `https://resumeanalyzer-srk-8991.vercel.app` serves `index.html` at the root URL |
 
 ## In progress
 
@@ -46,7 +50,7 @@ None. The repository has a single `main` branch and no active feature work.
 | Input validation | Not started | File type/size checks, clear 4xx errors |
 | Automated tests | Not started | No unit or integration tests |
 | Configurable CORS origin | Not started | CORS is `*`; only the port is configurable (via `PORT`) |
-| Deployment | Dockerfile ready, not deployed | Multi-stage build honors `$PORT`; no host has been configured yet |
+| Custom domain | Not started | Default `onrender.com` / `vercel.app` hostnames are in use |
 | React UI | Not started | Current UI is plain HTML |
 | Database and authentication | Not started | No persistence or user accounts |
 | OCR for scanned PDFs | Not started | No OCR dependency |

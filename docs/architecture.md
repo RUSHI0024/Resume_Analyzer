@@ -24,7 +24,7 @@ There is no database, authentication layer, or server-side external integration.
 
 ```mermaid
 flowchart LR
-    FE["index5.html (browser)"] -->|"POST /check-resume (file, desc)"| C["AtsCheckerController"]
+    FE["index.html (browser)"] -->|"POST /check-resume (file, desc)"| C["AtsCheckerController"]
     C --> S["AtsCheckerService"]
     S -->|"file"| P["ScanPdfService"]
     S -->|"desc"| K["KeywordExtractorService"]
@@ -38,9 +38,9 @@ flowchart LR
 
 ## Frontend architecture
 
-- `index5.html` is a single self-contained file with inline CSS and inline JavaScript. There is no framework, bundler, package manager, or routing.
+- `index.html` is a single self-contained file with inline CSS and inline JavaScript. There is no framework, bundler, package manager, or routing.
 - The form has a file input (`id="file-input"`), a text input (`id="description"`), and a submit button.
-- On submit, the page builds `FormData` with fields `file` and `desc` and sends `POST http://localhost:8001/check-resume`.
+- On submit, the page builds `FormData` with fields `file` and `desc` and sends `POST https://resume-analyzer-yj0r.onrender.com/check-resume` (the deployed backend). For local testing the URL has to be changed back to `http://localhost:8001/check-resume`.
 - The page renders `totalKeywords`, `unMatchedKeywords`, and `matchPercentage` into a result container. Errors are written to the browser console only.
 - There is no client-side validation, loading state, or retry logic.
 - The page is served independently from the backend. CORS currently accepts every origin, so the page works from any host, including `file://` (which sends `Origin: null`).
@@ -122,7 +122,7 @@ classDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant B as Browser (index5.html)
+    participant B as Browser (index.html)
     participant C as AtsCheckerController
     participant S as AtsCheckerService
     participant P as ScanPdfService
@@ -162,9 +162,23 @@ None implemented. The endpoint is public and unauthenticated. CORS is a browser 
 | OpenNLP models | Classpath resources | `en-token.bin`, `en-pos-maxent.bin`; read from the JAR classpath |
 | Stopword list | Classpath resource | `stopwords.txt` |
 | PDFBox | Library | Local, no network |
-| iStockPhoto background | Browser only | Hardcoded URL in `index5.html`; not used by the backend |
+| iStockPhoto background | Browser only | Hardcoded URL in `index.html`; not used by the backend |
 
 The backend makes no outbound network calls.
+
+## Deployment topology
+
+```mermaid
+flowchart LR
+    U["Browser"] -->|"GET /"| V["Vercel: static index.html"]
+    V -->|"POST /check-resume (file, desc)"| R["Render: Docker container"]
+    R -->|"ATSDetail JSON"| V
+```
+
+- Frontend: Vercel, Hobby plan, project `resume_analyzer`. `index.html` is served at the root URL; there is no build step or framework preset.
+- Backend: Render web service, Docker runtime, free instance. The image is built from `Dockerfile` (multi-stage Maven) inside Render; the app binds `$PORT`.
+- The two hosts are different origins, which is why CORS `*` is required for the browser call.
+- Free Render instances suspend after inactivity; the first request afterwards waits for a cold start.
 
 ## Configuration
 
@@ -178,7 +192,7 @@ The backend makes no outbound network calls.
 |---|---|---|
 | POS-based keyword extraction | Keep nouns/adjectives, drop other tags | Captures domain terms but loses verbs and multi-word phrases |
 | Substring matching | `pdfContent.contains(keyword)` | Simple, but causes false positives and misses format variants |
-| Static frontend served separately | `index5.html` plus permissive CORS (`*`) | Works from any origin, including a cloud frontend |
+| Static frontend served separately | `index.html` plus permissive CORS (`*`) | Works from any origin, including a cloud frontend |
 | Classpath model loading | `getResourceAsStream("/en-token.bin")` etc. | Runs from any working directory and from inside the packaged JAR |
 | Stateless, no persistence | In-memory per request | Simple, but no history or user accounts |
 | No automated tests | No `src/test` | Behavior is verified manually only |
