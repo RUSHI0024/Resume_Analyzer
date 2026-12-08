@@ -62,7 +62,7 @@
         formData.append("desc", descriptionInput.value);
 
         try {
-          const response = await fetch("http://localhost:8001/check-resume", {
+          const response = await fetch("https://resume-analyzer-yj0r.onrender.com/check-resume", {
             method: "POST",
             body: formData,
           });
