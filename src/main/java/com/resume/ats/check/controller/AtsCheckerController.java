@@ -19,7 +19,7 @@ public class AtsCheckerController {
     
     private final AtsCheckerService atsCheckerService;
     
-    @CrossOrigin(origins = "http://127.0.0.1:5500") //  pleease change the accordijngly
+    @CrossOrigin(origins = "*") // TODO: restrict to the deployed frontend origin before production
     @PostMapping("/check-resume")
     public ATSDetail generateAtsDetails(@RequestParam("file") MultipartFile file, @RequestParam("desc") String desc) throws IOException {
         

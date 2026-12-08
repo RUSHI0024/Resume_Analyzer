@@ -1,6 +1,5 @@
 package com.resume.ats.check.service;
 
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -22,16 +21,16 @@ import opennlp.tools.tokenize.TokenizerModel;
 @Service
 public class KeywordExtractorService {
 
-	private static final String TOKEN_MODEL_PATH = "src/main/resources/en-token.bin";
-	private static final String POS_MODEL_PATH = "src/main/resources/en-pos-maxent.bin";
-	private static final String STOPWORDS_PATH = "src/main/resources/stopwords.txt";
+	private static final String TOKEN_MODEL_PATH = "/en-token.bin";
+	private static final String POS_MODEL_PATH = "/en-pos-maxent.bin";
+	private static final String STOPWORDS_PATH = "/stopwords.txt";
 
 	private static Tokenizer tokenizer;
 	private static POSTaggerME posTagger;
 	private static List<String> stopWords;
 
 	@PostConstruct
-	public static void init() throws IOException {
+	public void init() throws IOException {
 		tokenizer = loadTokenizer();
 		posTagger = loadPOSTagger();
 		stopWords = loadStopWords();
@@ -53,24 +52,32 @@ public class KeywordExtractorService {
 		return keywords;
 	}
 
-	private static Tokenizer loadTokenizer() throws IOException {
-		try (InputStream tokenModelIn = new FileInputStream(TOKEN_MODEL_PATH)) {
+	private Tokenizer loadTokenizer() throws IOException {
+		try (InputStream tokenModelIn = openResource(TOKEN_MODEL_PATH)) {
 			TokenizerModel tokenModel = new TokenizerModel(tokenModelIn);
 			return new TokenizerME(tokenModel);
 		}
 	}
 
-	private static POSTaggerME loadPOSTagger() throws IOException {
-		try (InputStream posModelIn = new FileInputStream(POS_MODEL_PATH)) {
+	private POSTaggerME loadPOSTagger() throws IOException {
+		try (InputStream posModelIn = openResource(POS_MODEL_PATH)) {
 			POSModel posModel = new POSModel(posModelIn);
 			return new POSTaggerME(posModel);
 		}
 	}
 
-	private static List<String> loadStopWords() throws IOException {
-		try (InputStream stopWordsIn = new FileInputStream(STOPWORDS_PATH)) {
+	private List<String> loadStopWords() throws IOException {
+		try (InputStream stopWordsIn = openResource(STOPWORDS_PATH)) {
 			return IOUtils.readLines(stopWordsIn, StandardCharsets.UTF_8);
 		}
+	}
+
+	private InputStream openResource(String resource) {
+		InputStream inputStream = getClass().getResourceAsStream(resource);
+		if (inputStream == null) {
+			throw new IllegalStateException("Required classpath resource not found: " + resource);
+		}
+		return inputStream;
 	}
 
 	private String[] tokenizeInputText(String inputText, Tokenizer tokenizer) {
