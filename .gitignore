@@ -35,3 +35,6 @@ build/
 .mvn/wrapper
 mvnw.cmd
 mvnw
+
+### AI skill files (local tooling, not part of the app)
+.opencode/
