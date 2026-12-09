@@ -38,13 +38,13 @@ flowchart LR
 
 ## Frontend architecture
 
-- `index.html` is a single self-contained file with inline CSS and inline JavaScript. There is no framework, bundler, package manager, or routing.
-- The form has a file input (`id="file-input"`), a text input (`id="description"`), and a submit button.
-- On submit, the page builds `FormData` with fields `file` and `desc` and sends `POST https://resume-analyzer-yj0r.onrender.com/check-resume` (the deployed backend). For local testing the URL has to be changed back to `http://localhost:8001/check-resume`.
-- The page renders `totalKeywords`, `unMatchedKeywords`, and `matchPercentage` into a result container. Errors are written to the browser console only.
-- There is no client-side validation, loading state, or retry logic.
-- The page is served independently from the backend. CORS currently accepts every origin, so the page works from any host, including `file://` (which sends `Origin: null`).
-- The page loads a background image from an external iStockPhoto URL. That is a browser-side external resource; it is not used by the backend.
+- `frontend/` is a Vite + React 19 single-page app styled with Tailwind CSS v4. `npm run build` emits a static bundle to `frontend/dist`; there is no server-side rendering.
+- Routing is client-side (`react-router-dom`): `/` is the upload form, `/loading` shows progress while the request runs, `/result` renders the analysis. Unknown paths redirect to `/`.
+- `src/api.js` owns the backend call: it posts `FormData` with `file` and `desc` to `import.meta.env.VITE_API_URL`, rejects non-2xx responses, and normalises `matchPercentage` (accepts either a number or the legacy `"83.33% of keywords matched"` string).
+- The API URL comes from `frontend/.env` (`VITE_API_URL`), which Vite inlines at build time. It is tracked in Git; changing it requires a rebuild, not just a restart.
+- Animations use GSAP (`src/components/Backdrop.jsx`, `src/lib/gsap.js`). `main.jsx` deliberately omits `StrictMode` so the dev double-mount cannot fire the analyze POST twice.
+- `frontend/vercel.json` rewrites non-asset paths to `/index.html`, which is what keeps `/result` working when opened directly.
+- The legacy root `index.html` is a plain-HTML page kept for reference; it is not part of the deployed build.
 
 ## Backend architecture
 
@@ -170,12 +170,12 @@ The backend makes no outbound network calls.
 
 ```mermaid
 flowchart LR
-    U["Browser"] -->|"GET /"| V["Vercel: static index.html"]
+    U["Browser"] -->|"GET /"| V["Vercel: React SPA (frontend/dist)"]
     V -->|"POST /check-resume (file, desc)"| R["Render: Docker container"]
     R -->|"ATSDetail JSON"| V
 ```
 
-- Frontend: Vercel, Hobby plan, project `resume_analyzer`. `index.html` is served at the root URL; there is no build step or framework preset.
+- Frontend: Vercel, Hobby plan, project `resume_analyzer`. Root directory `frontend/`, framework preset Vite, build `npm run build`, output `dist`. The SPA is served at the root URL with a rewrite to `index.html` for client-side routes.
 - Backend: Render web service, Docker runtime, free instance. The image is built from `Dockerfile` (multi-stage Maven) inside Render; the app binds `$PORT`.
 - The two hosts are different origins, which is why CORS `*` is required for the browser call.
 - Free Render instances suspend after inactivity; the first request afterwards waits for a cold start.

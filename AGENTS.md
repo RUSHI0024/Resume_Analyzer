@@ -13,7 +13,7 @@ Current state: single-endpoint prototype. No database, authentication, persisten
 - Apache PDFBox 2.0.24 + FontBox 2.0.24 (PDF text extraction)
 - Apache OpenNLP 2.1.1 (tokenizer and part-of-speech tagger)
 - Lombok (`@Data`, `@RequiredArgsConstructor`), Commons IO 2.11.0
-- Frontend: plain HTML/CSS/JavaScript (`index.html`), no framework or build step
+- Frontend: React 19 + Vite 8 + Tailwind CSS v4 SPA in `frontend/` (`react-router-dom`, GSAP). Deployed as a static build to Vercel. The legacy static `index.html` at the repository root is kept for reference and is **not** what gets deployed.
 - No database, ORM, auth provider, or message broker is used by the application
 
 ## Project structure
@@ -22,7 +22,20 @@ Current state: single-endpoint prototype. No database, authentication, persisten
 pom.xml
 Dockerfile
 README.md
-index.html
+index.html                            legacy static page, not deployed
+frontend/                             React SPA (deployed to Vercel)
+  index.html                          Vite entry
+  package.json                        npm scripts: dev, build, preview
+  vite.config.js                      react + tailwind plugins
+  vercel.json                         SPA rewrite to /index.html
+  .env                                VITE_API_URL (tracked; points at Render)
+  src/main.jsx                        router: / , /loading , /result
+  src/api.js                          POST /check-resume, score parsing
+  src/pages/                          Landing.jsx, Loading.jsx, Result.jsx
+  src/components/Backdrop.jsx         GSAP background
+  src/lib/gsap.js
+  src/index.css                       Tailwind v4 entry
+  src/images/bg.jpg
 src/main/java/com/resume/ats/check/
   AtsCheckerApplication.java          Spring Boot entry point
   controller/AtsCheckerController.java
@@ -31,7 +44,7 @@ src/main/java/com/resume/ats/check/
   service/KeywordExtractorService.java
   service/ScanPdfService.java
 src/main/resources/
-  application.properties              server.port=8001
+  application.properties              server.port=${PORT:8001}
   en-token.bin                        OpenNLP tokenizer model
   en-pos-maxent.bin                   OpenNLP POS model
   stopwords.txt
@@ -113,7 +126,17 @@ java -jar target\resumeatschecker.jar
 curl.exe -s -F "file=@resume.pdf;type=application/pdf" -F "desc=Java Spring Boot SQL Docker" http://localhost:8001/check-resume
 ```
 
-- Frontend: `index.html` calls the deployed backend at `https://resume-analyzer-yj0r.onrender.com/check-resume`. For local backend testing, point it back at `http://localhost:8001/check-resume`; CORS is `*`, so any origin works (for example `npx http-server -a 127.0.0.1 -p 5500`).
+- Frontend (React SPA):
+
+```powershell
+cd frontend
+npm install
+npm run dev      # Vite dev server
+npm run build    # production build into frontend/dist
+```
+
+- The SPA reads `VITE_API_URL` from `frontend/.env` (currently the deployed Render endpoint). For local backend testing set it to `http://localhost:8001/check-resume`. CORS on the backend is `*`, so any dev origin is accepted.
+- Vercel builds from `frontend/` (Vite preset, output `dist`); `frontend/vercel.json` rewrites unknown paths to `index.html` so `/loading` and `/result` survive a refresh.
 
 ## Git and change-management rules
 

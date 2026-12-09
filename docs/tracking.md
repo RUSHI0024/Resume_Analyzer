@@ -16,9 +16,10 @@ Working prototype, now deployed: the backend runs on Render and the static front
 - CORS preflight test (before the change): `Origin: http://127.0.0.1:5500` returned HTTP 200 with `Access-Control-Allow-Origin`; `Origin: null` returned HTTP 403.
 - Cloud-prep refactor verified: the repackaged JAR was started from `%TEMP%` (not the repository root); OpenNLP models and stopwords loaded from the classpath, the endpoint returned 200, and preflight with `Origin: https://example.com` returned `Access-Control-Allow-Origin: *`.
 - Live backend verified: `POST https://resume-analyzer-yj0r.onrender.com/check-resume` (Render, Docker runtime) returned HTTP 200 with `{"totalKeywords":[...],"unMatchedKeywords":["kubernetes"],"matchPercentage":"83.33% of keywords matched"}`.
-- Live frontend: `https://resumeanalyzer-srk-8991.vercel.app` serves the upload page at the root URL (Vercel Hobby, no build step, no Git history imported into a new repo).
+- Live frontend: `https://resumeanalyzer-srk-8991.vercel.app` serves the app at the root URL (Vercel Hobby, project `resume_analyzer`).
+- React SPA deployment verified 2026-12-09: Vercel build for commit `d0315f9` reached `READY` (production, deployment `dpl_B9BTJ256WKpYc95V5qE5qnZWqc9h`). `/`, `/loading` and `/result` each returned HTTP 200, the root HTML contains the React mount point, and the served bundle contains the Render API URL. Browser flow with a real PDF upload was not exercised.
 - No automated tests exist; `src/test` is absent.
-- React frontend (branch `feat/react-frontend`, 2026-12-08): `npm run build` inside `frontend/` succeeded (Vite + React + Tailwind v4, 2222 modules) and the built bundle contains the env-injected `VITE_API_URL` endpoint. Browser end-to-end flow and `npm run dev` were not exercised.
+- React frontend build (2026-12-08): `npm run build` inside `frontend/` succeeded (Vite + React + Tailwind v4). `npm run dev` was not exercised; deployment is verified separately above.
 
 ## Completed features
 
@@ -36,12 +37,13 @@ Only items verified by execution are marked verified.
 | CORS for any origin (`*`) | Verified | Preflight with `Origin: https://example.com` returned 200 and `Access-Control-Allow-Origin: *` |
 | Static upload form and fetch call | Implemented, API verified | Code inspected; browser end-to-end flow not re-run in this pass |
 | Backend deployed to Render | Verified | `https://resume-analyzer-yj0r.onrender.com/check-resume` returned HTTP 200 with JSON |
-| Frontend deployed to Vercel | Verified | `https://resumeanalyzer-srk-8991.vercel.app` serves `index.html` at the root URL |
-| React + Tailwind SPA in `frontend/` (branch `feat/react-frontend`) | Implemented, build verified | 3 routes (`/`, `/loading`, `/result`), dark glassmorphism UI, `npm run build` passes; not deployed, browser flow not run |
+| Frontend deployed to Vercel | Verified | `https://resumeanalyzer-srk-8991.vercel.app` serves the React SPA at the root URL |
+| React SPA on Vercel (root dir `frontend/`, Vite preset) | Verified | Build `READY` for `d0315f9`; `/`, `/loading`, `/result` return HTTP 200; bundle contains `VITE_API_URL` |
+| SPA deep-link fallback | Verified | `frontend/vercel.json` rewrite; `/result` returns 200 on direct load |
 
 ## In progress
 
-- Branch `feat/react-frontend`: premium React + Tailwind frontend in `frontend/` (committed, pushed). Root `index.html` (static UI) is untouched and still what the Vercel deployment serves. Next: deploy the React app, add SPA fallback routing, then retire the static page.
+None. `feat/react-frontend` was fast-forwarded into `main` and is live on Vercel.
 
 ## Pending features (not started)
 
@@ -53,7 +55,6 @@ Only items verified by execution are marked verified.
 | Automated tests | Not started | No unit or integration tests |
 | Configurable CORS origin | Not started | CORS is `*`; only the port is configurable (via `PORT`) |
 | Custom domain | Not started | Default `onrender.com` / `vercel.app` hostnames are in use |
-| React UI deployment | In progress | Code complete in `frontend/` on `feat/react-frontend`; not yet deployed or wired to hosting |
 | Database and authentication | Not started | No persistence or user accounts |
 | OCR for scanned PDFs | Not started | No OCR dependency |
 | ATS formatting checks | Not started | No layout/format analysis |
@@ -99,7 +100,7 @@ Code inspection unless marked verified.
 
 ## Repository notes
 
-- Git: `main` plus feature branch `feat/react-frontend` (React frontend work); previously a single commit `74ffa33 Initial commit` on `main`.
+- Git: `main` holds the React frontend (`frontend/`); `feat/react-frontend` was fast-forwarded into it on 2026-12-09.
 - Untracked: `.opencode/` (third-party UI/UX skills, CC-BY-NC-4.0), `design.txt` (static HTML mockups for the 3 screens).
 - Tracked but should be removed from version control: `server.log`.
 - Ignored: `target/`, `.idea/`, `*.iml`.
