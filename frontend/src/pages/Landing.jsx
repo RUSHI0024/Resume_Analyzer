@@ -95,12 +95,14 @@ export default function Landing() {
           <nav className="flex items-center gap-2.5" aria-label="Account">
             <button
               type="button"
+              onClick={() => navigate('/login')}
               className="cursor-pointer rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-[#0b0d14] transition-colors duration-200 hover:border-gray-400 hover:bg-gray-50"
             >
               Log in
             </button>
             <button
               type="button"
+              onClick={() => navigate('/login')}
               className="cursor-pointer rounded-full bg-[#0b0d14] px-4 py-2 text-sm font-semibold text-white transition-colors duration-200 hover:bg-black"
             >
               Sign up

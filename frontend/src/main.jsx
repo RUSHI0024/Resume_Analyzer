@@ -12,14 +12,7 @@ createRoot(document.getElementById('root')).render(
   <BrowserRouter>
     <Routes>
       <Route path="/login" element={<Login />} />
-      <Route
-        path="/"
-        element={
-          <ProtectedRoute>
-            <Landing />
-          </ProtectedRoute>
-        }
-      />
+      <Route path="/" element={<Landing />} />
       <Route
         path="/loading"
         element={
