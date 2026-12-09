@@ -1,0 +1,145 @@
+import { useRef, useState } from 'react'
+import { ArrowRight, FileText, Upload, X } from 'lucide-react'
+
+const isPdf = (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+
+// Resume + job description form shared by the landing page and the dashboard.
+export default function ScanForm({ onAnalyze, submitLabel = 'Analyze Resume' }) {
+  const inputRef = useRef(null)
+  const [file, setFile] = useState(null)
+  const [desc, setDesc] = useState('')
+  const [dragging, setDragging] = useState(false)
+  const [error, setError] = useState('')
+
+  const pickFile = (f) => {
+    if (!f) return
+    if (!isPdf(f)) {
+      setError('Only PDF files are supported.')
+      return
+    }
+    setError('')
+    setFile(f)
+  }
+
+  const submit = (e) => {
+    e.preventDefault()
+    if (!file) return setError('Add your resume PDF first.')
+    if (!desc.trim()) return setError('Paste the job description before analyzing.')
+    setError('')
+    onAnalyze(file, desc.trim())
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      className="rounded-3xl border border-gray-200 bg-white p-6 shadow-xl shadow-gray-200/60 backdrop-blur-xl sm:p-8"
+    >
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        {/* Dropzone */}
+        <div>
+          <label htmlFor="resume-file" className="mb-2 block text-sm font-medium text-gray-700">
+            Resume (PDF)
+          </label>
+          <div
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragging(true)
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDragging(false)
+              pickFile(e.dataTransfer.files?.[0])
+            }}
+            onClick={() => inputRef.current?.click()}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                inputRef.current?.click()
+              }
+            }}
+            className={`flex min-h-[13rem] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center transition-all duration-200 ${
+              dragging
+                ? 'border-[#0b0d14] bg-gray-100 shadow-[0_0_40px_rgba(0,0,0,0.08)]'
+                : file
+                  ? 'border-emerald-500/60 bg-emerald-50'
+                  : 'border-gray-300 bg-gray-50 hover:border-gray-400 hover:bg-gray-100'
+            }`}
+          >
+            {file ? (
+              <>
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100">
+                  <FileText className="h-6 w-6 text-emerald-600" aria-hidden="true" />
+                </span>
+                <p className="mt-3 max-w-full truncate px-2 text-sm font-medium text-[#0b0d14]">{file.name}</p>
+                <p className="mt-1 text-xs text-gray-500">
+                  {(file.size / 1024).toFixed(1)} KB · ready to analyze
+                </p>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setFile(null)
+                  }}
+                  className="mt-3 inline-flex cursor-pointer items-center gap-1 text-xs text-gray-500 underline-offset-2 hover:text-red-600 hover:underline"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" /> Remove
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gray-100">
+                  <Upload className="h-6 w-6 text-gray-600" aria-hidden="true" />
+                </span>
+                <p className="mt-3 text-sm font-medium text-[#0b0d14]">
+                  Drop your resume here, or <span className="underline underline-offset-2">browse</span>
+                </p>
+                <p className="mt-1 text-xs text-gray-500">PDF only · parsed securely in memory</p>
+              </>
+            )}
+            <input
+              ref={inputRef}
+              id="resume-file"
+              type="file"
+              accept="application/pdf,.pdf"
+              className="hidden"
+              onChange={(e) => pickFile(e.target.files?.[0])}
+            />
+          </div>
+        </div>
+
+        {/* Job description */}
+        <div className="flex flex-col">
+          <label htmlFor="job-description" className="mb-2 block text-sm font-medium text-gray-700">
+            Job description
+          </label>
+          <textarea
+            id="job-description"
+            value={desc}
+            onChange={(e) => setDesc(e.target.value)}
+            placeholder="Paste the job title, responsibilities, and required skills…"
+            rows={9}
+            className="min-h-[13rem] w-full resize-none rounded-2xl border border-gray-300 bg-white p-4 text-sm leading-relaxed text-gray-900 placeholder:text-gray-400 focus:border-[#0b0d14] focus:outline-none focus:ring-2 focus:ring-gray-200 transition-all"
+          />
+        </div>
+      </div>
+
+      {error && (
+        <p role="alert" className="mt-4 flex items-center gap-2 text-sm text-red-600">
+          <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {error}
+        </p>
+      )}
+
+      <button
+        type="submit"
+        className="mt-6 flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#0b0d14] px-6 py-4 text-base font-semibold text-white transition-colors duration-200 hover:bg-black shadow-lg shadow-gray-300/50"
+      >
+        {submitLabel}
+        <ArrowRight className="h-5 w-5" aria-hidden="true" />
+      </button>
+    </form>
+  )
+}

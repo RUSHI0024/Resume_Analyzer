@@ -1,8 +1,9 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, Navigate } from 'react-router-dom'
-import { Check, RefreshCw, X, Hash } from 'lucide-react'
-import { parseScore } from '../api.js'
+import { Check, RefreshCw, X, Hash, LayoutDashboard } from 'lucide-react'
+import { parseScore, saveScan } from '../api.js'
 import { gsap, useGSAP, prefersReducedMotion } from '../lib/gsap.js'
+import { useSession } from '../lib/useSession.js'
 
 // green ≥70 · amber 40–69 · red <40
 function gradeOf(score) {
@@ -24,6 +25,20 @@ export default function Result() {
   const ringRef = useRef(null)
 
   const result = state?.result
+
+  const session = useSession()
+  const email = session?.user?.email ?? ''
+  const savedRef = useRef(false)
+  const [toast, setToast] = useState('')
+
+  const score = result ? parseScore(result.matchPercentage) : 0
+  const grade = gradeOf(score)
+  const total = result?.totalKeywords ?? []
+  const unmatched = result?.unMatchedKeywords ?? []
+  const unmatchedSet = new Set(unmatched.map((k) => String(k).toLowerCase()))
+  const matched = result?.matchedKeywords?.length
+    ? result.matchedKeywords
+    : total.filter((k) => !unmatchedSet.has(String(k).toLowerCase()))
 
   useGSAP(
     () => {
@@ -50,18 +65,24 @@ export default function Result() {
     { scope: rootRef, dependencies: [result] },
   )
 
+  // Signed-in users get the scan saved; guests just see the analysis.
+  useEffect(() => {
+    if (!result || !email || savedRef.current) return
+    savedRef.current = true
+    saveScan({
+      email,
+      fileName: state?.fileName ?? '',
+      matchPercentage: score,
+      totalKeywords: total,
+      matchedKeywords: matched,
+      unmatchedKeywords: unmatched,
+    }).catch(() => {
+      setToast('This analysis was not saved to your history.')
+      setTimeout(() => setToast(''), 6000)
+    })
+  }, [result, email, state, score, total, matched, unmatched])
+
   if (!result) return <Navigate to="/" replace />
-
-  const score = parseScore(result.matchPercentage)
-  const grade = gradeOf(score)
-
-  const total = result.totalKeywords ?? []
-  const unmatched = result.unMatchedKeywords ?? []
-  const unmatchedSet = new Set(unmatched.map((k) => String(k).toLowerCase()))
-  const matched =
-    result.matchedKeywords?.length
-      ? result.matchedKeywords
-      : total.filter((k) => !unmatchedSet.has(String(k).toLowerCase()))
 
   return (
     <div ref={rootRef} className="min-h-screen bg-gray-50">
@@ -72,10 +93,11 @@ export default function Result() {
             Resume Analyzer
           </span>
           <button
-            onClick={() => navigate('/')}
-            className="cursor-pointer rounded-xl bg-[#0b0d14] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-black"
+            onClick={() => navigate(email ? '/dashboard' : '/')}
+            className="flex cursor-pointer items-center gap-2 rounded-xl bg-[#0b0d14] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-black"
           >
-            New analysis
+            {email ? <LayoutDashboard className="h-4 w-4" aria-hidden="true" /> : null}
+            {email ? 'Back to Dashboard' : 'Back to home'}
           </button>
         </div>
       </header>
@@ -204,6 +226,15 @@ export default function Result() {
           Resume Analyzer · keyword matching is a heuristic, not a guarantee of interviews.
         </p>
       </footer>
+
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 shadow-lg"
+        >
+          {toast}
+        </div>
+      )}
     </div>
   )
 }

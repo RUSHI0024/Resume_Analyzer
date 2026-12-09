@@ -6,6 +6,7 @@ import Landing from './pages/Landing.jsx'
 import Loading from './pages/Loading.jsx'
 import Result from './pages/Result.jsx'
 import Login from './pages/Login.jsx'
+import Dashboard from './pages/Dashboard.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 
 createRoot(document.getElementById('root')).render(
@@ -13,6 +14,14 @@ createRoot(document.getElementById('root')).render(
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/" element={<Landing />} />
+      <Route
+        path="/dashboard"
+        element={
+          <ProtectedRoute>
+            <Dashboard />
+          </ProtectedRoute>
+        }
+      />
       <Route
         path="/loading"
         element={

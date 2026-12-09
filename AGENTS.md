@@ -4,17 +4,17 @@
 
 Resume Analyzer / ATS Checker (`Resume-ATS-Checker`, artifact `resumeatschecker`) is a Spring Boot REST service. It extracts text from an uploaded PDF resume with Apache PDFBox, extracts keywords from a pasted job description with Apache OpenNLP, and returns the percentage of job-description keywords found in the resume plus the unmatched keywords. The frontend is a standalone static page (`index.html`) that calls the API.
 
-Current state: single-endpoint prototype. No database, authentication, persistence, or automated tests. See `docs/tracking.md` for verified status.
+Current state: analyzer plus a signed-in dashboard with saved scan history (React SPA on Vercel, Spring API on Render, PostgreSQL via JPA). No automated tests; authentication is client-side only. See `docs/tracking.md` for verified status.
 
 ## Technology stack
 
 - Java 17 language level (built successfully with JDK 23.0.2, Maven 3.9.16)
-- Spring Boot 3.0.2 (`spring-boot-starter-web`, embedded Tomcat)
+- Spring Boot 3.0.2 (`spring-boot-starter-web`, `spring-boot-starter-data-jpa`, embedded Tomcat)
 - Apache PDFBox 2.0.24 + FontBox 2.0.24 (PDF text extraction)
 - Apache OpenNLP 2.1.1 (tokenizer and part-of-speech tagger)
 - Lombok (`@Data`, `@RequiredArgsConstructor`), Commons IO 2.11.0
 - Frontend: React 19 + Vite 8 + Tailwind CSS v4 SPA in `frontend/` (`react-router-dom`, GSAP). Deployed as a static build to Vercel. The legacy static `index.html` at the repository root is kept for reference and is **not** what gets deployed.
-- No database, ORM, auth provider, or message broker is used by the application
+- PostgreSQL (Supabase) via Spring Data JPA; no message broker. Authentication is Supabase (client-side) in the SPA only — the Java API is still public
 
 ## Project structure
 
@@ -29,22 +29,33 @@ frontend/                             React SPA (deployed to Vercel)
   vite.config.js                      react + tailwind plugins
   vercel.json                         SPA rewrite to /index.html
   .env                                VITE_API_URL (tracked; points at Render)
-  src/main.jsx                        router: / , /loading , /result
-  src/api.js                          POST /check-resume, score parsing
-  src/pages/                          Landing.jsx, Loading.jsx, Result.jsx
+  src/main.jsx                        router: / , /login , /dashboard , /loading , /result
+  src/api.js                          /check-resume, /save-scan, /history
+  src/pages/                          Landing.jsx, Login.jsx, Dashboard.jsx, Loading.jsx, Result.jsx
   src/components/Backdrop.jsx         GSAP background
+  src/components/ScanForm.jsx         resume + description form (landing + dashboard)
+  src/components/ProtectedRoute.jsx   session guard
+  src/lib/supabaseClient.js           Supabase client
+  src/lib/useSession.js
   src/lib/gsap.js
   src/index.css                       Tailwind v4 entry
   src/images/bg.jpg
 src/main/java/com/resume/ats/check/
-  AtsCheckerApplication.java          Spring Boot entry point
+  AtsCheckerApplication.java          Spring Boot entry point (pins JVM zone to UTC)
   controller/AtsCheckerController.java
-  models/ATSDetail.java               API response DTO
+  models/ATSDetail.java               /check-resume response DTO
+  models/User.java                    JPA entity (table `users`)
+  models/Scan.java                    JPA entity (table `scans`)
+  models/SaveScanRequest.java         /save-scan request DTO
+  repository/UserRepository.java
+  repository/ScanRepository.java
   service/AtsCheckerService.java      orchestration + matching
   service/KeywordExtractorService.java
   service/ScanPdfService.java
+  service/ScanService.java            scan persistence + history
 src/main/resources/
-  application.properties              server.port=${PORT:8001}
+  application.properties              port + datasource placeholders (env vars only)
+  application-local.properties        local secrets; gitignored, never commit
   en-token.bin                        OpenNLP tokenizer model
   en-pos-maxent.bin                   OpenNLP POS model
   stopwords.txt
@@ -94,14 +105,20 @@ src/main/resources/
 
 ## Database conventions
 
-- None. There is no database, schema, migration, entity, or datasource configuration.
-- Do not introduce database assumptions into code or documentation. If persistence is added, define the conventions and update `docs/architecture.md` and `docs/tracking.md` in the same change.
+- PostgreSQL through Spring Data JPA. Entities live in `models/`, repositories in `repository/`; schema is created by `spring.jpa.hibernate.ddl-auto=update` (no Flyway/Liquibase, no migrations).
+- Tables: `users` (UUID id, unique email, created_at) and `scans` (UUID id, user_id FK, file_name, match_percentage, created_at) with `scan_total_keywords`, `scan_matched_keywords`, `scan_unmatched_keywords` element-collection tables. `user` is reserved in PostgreSQL, so the table is `users`.
+- Credentials never live in Git: `application.properties` only holds `${DB_URL}` / `${DB_USER}` / `${DB_PASSWORD}` placeholders, and `application-local.properties` is gitignored.
+- Run locally with a real database, e.g. `docker run -e POSTGRES_PASSWORD=... -p 5432:5432 postgres:17`, then pass `--spring.datasource.url=... --spring.datasource.username=... --spring.datasource.password=...`.
+- Startup requires those datasource values; there is no in-memory/H2 fallback. Keep the JVM default zone at UTC (`AtsCheckerApplication`) — PgJDBC sends it in the startup packet and PostgreSQL rejects legacy ids such as `Asia/Calcutta`.
+- Persistence must stay server-verified only. Do not trust an email supplied by the client (both `/save-scan` and `/history` currently do); that is a known gap recorded in `docs/tracking.md`.
 
 ## API development conventions
 
 - Existing endpoint: `POST /check-resume`, `multipart/form-data`.
   - `file`: PDF resume
   - `desc`: job description text
+- `POST /save-scan` (JSON): `{email, fileName, matchPercentage, totalKeywords, matchedKeywords, unmatchedKeywords}`. Upserts the user by email and returns the saved scan (flat JSON: `id`, `fileName`, `matchPercentage`, keyword arrays, `createdAt`; no user object).
+- `GET /history?email={email}`: that user's scans, newest first; unknown email returns `[]`.
 - Response JSON (produced from `ATSDetail`):
   - `totalKeywords`: array of keywords extracted from the job description
   - `unMatchedKeywords`: array of those keywords not found in the resume

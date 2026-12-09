@@ -38,3 +38,6 @@ mvnw
 
 ### AI skill files (local tooling, not part of the app)
 .opencode/
+
+### Local secrets (never commit)
+src/main/resources/application-local.properties

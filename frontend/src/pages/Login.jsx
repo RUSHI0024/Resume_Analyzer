@@ -20,7 +20,7 @@ export default function Login() {
     setBusy(true)
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.location.origin },
+      options: { redirectTo: `${window.location.origin}/dashboard` },
     })
     if (error) {
       setError(error.message)
@@ -47,7 +47,7 @@ export default function Login() {
       return
     }
     // Signup with email confirmation enabled returns no session.
-    if (data.session) navigate('/', { replace: true })
+    if (data.session) navigate('/dashboard', { replace: true })
     else setNotice('Check your email to confirm your account, then sign in.')
   }
 
