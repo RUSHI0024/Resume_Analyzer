@@ -41,3 +41,6 @@ mvnw
 
 ### Local secrets (never commit)
 src/main/resources/application-local.properties
+
+### Local run logs
+*.log

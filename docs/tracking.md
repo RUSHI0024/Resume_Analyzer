@@ -1,10 +1,10 @@
 # Project tracking
 
-Last reviewed: 2026-12-08.
+Last reviewed: 2026-12-09.
 
 ## Completion overview
 
-Working prototype, now deployed: the backend runs on Render and the React frontend on Vercel. The core happy path is implemented and manually verified: upload a text-based PDF, paste a job description, receive keyword match results. Supabase authentication (Google OAuth + email/password) was added to the frontend on 2026-12-09; the publishable key is configured and validated against the Supabase auth endpoint, but a full browser sign-in has not been exercised. A user dashboard with scan history (`/dashboard`) and JPA/PostgreSQL persistence was added the same day; its schema and endpoints were verified against a local PostgreSQL 17 container, **not** against the live Supabase project, because no Supabase MCP server or database password was available on the development machine. It is not production-ready: there are no automated tests, no input validation, no server-side auth (the API stays public), matching is a raw substring heuristic, and CORS is open to all origins.
+Working prototype, now deployed: the backend runs on Render and the React frontend on Vercel. The core happy path is implemented and manually verified: upload a text-based PDF, paste a job description, receive keyword match results. Supabase authentication (Google OAuth + email/password) was added to the frontend on 2026-12-09; the publishable key is configured and validated against the Supabase auth endpoint, but a full browser sign-in has not been exercised. A user dashboard with scan history (`/dashboard`) and JPA/PostgreSQL persistence was added the same day. On 2026-12-09 the persistence layer was exercised end-to-end against the **live Supabase project** through the IPv4 session pooler: rows were written to and read back from `users`/`scans`/keyword tables, and `/check-resume` kept working. The direct `db.<ref>.supabase.co` host is IPv6-only and unreachable from the development machine, so the pooler is required. It is not production-ready: there are no automated tests, no input validation, no server-side auth (the API stays public), matching is a raw substring heuristic, and CORS is open to all origins.
 
 ## Verification evidence (2026-12-08)
 
@@ -20,6 +20,18 @@ Working prototype, now deployed: the backend runs on Render and the React fronte
 - React SPA deployment verified 2026-12-09: Vercel build for commit `d0315f9` reached `READY` (production, deployment `dpl_B9BTJ256WKpYc95V5qE5qnZWqc9h`). `/`, `/loading` and `/result` each returned HTTP 200, the root HTML contains the React mount point, and the served bundle contains the Render API URL. Browser flow with a real PDF upload was not exercised.
 - No automated tests exist; `src/test` is absent.
 - React frontend build (2026-12-08): `npm run build` inside `frontend/` succeeded (Vite + React + Tailwind v4). `npm run dev` was not exercised; deployment is verified separately above.
+
+## Verification evidence (2026-12-09)
+
+- `mvn clean compile` → `BUILD SUCCESS`, 12 source files compiled.
+- Backend started with `mvn spring-boot:run -Dspring-boot.run.profiles=local`; profile `local` active, Tomcat on 8001, Hibernate ran `ddl-auto=update` (`alter table if exists scan_*_keywords add column keyword varchar(255)`).
+- Connected to the live Supabase project through `aws-0-ap-northeast-1.pooler.supabase.com:5432` as `postgres.wtcnbyycryyzplrwhhco`; `\dt` listed `users`, `scans`, `scan_total_keywords`, `scan_matched_keywords`, `scan_unmatched_keywords`.
+- `POST /save-scan` with `{"email":"test@example.com","fileName":"resume.pdf","matchPercentage":85.5,...}` → HTTP 200, returned the scan with a UUID and `createdAt`.
+- `GET /history?email=test@example.com` → HTTP 200 with that scan; `GET /history?email=nobody@example.com` → `[]`.
+- Row counts after the save: `users` 1, `scans` 1, `scan_total_keywords` 2, `scan_matched_keywords` 1, `scan_unmatched_keywords` 1.
+- `POST /check-resume` with the same PDF and description → HTTP 200, `83.33% of keywords matched`.
+- Frontend dev server on 5173 (Vite 8.4.2); `/`, `/login`, `/dashboard` all HTTP 200; served module reports `VITE_API_URL: http://localhost:8001/check-resume`.
+- Not verified: an authenticated browser run (no browser automation available and no account credentials), Google OAuth from `http://localhost:5173`, and Render with Supabase env vars.
 
 ## Completed features
 
@@ -41,9 +53,9 @@ Only items verified by execution are marked verified.
 | React SPA on Vercel (root dir `frontend/`, Vite preset) | Verified | Build `READY` for `d0315f9`; `/`, `/loading`, `/result` return HTTP 200; bundle contains `VITE_API_URL` |
 | SPA deep-link fallback | Verified | `frontend/vercel.json` rewrite; `/result` returns 200 on direct load |
 | Supabase auth UI (Google + email/password) | Implemented, build verified | Publishable key accepted by `/auth/v1/token` (real key returned `invalid_credentials`, bogus key returned 401); `npm run build` passes; browser sign-in not exercised |
-| Scan persistence schema (JPA + PostgreSQL) | Verified locally | `ddl-auto=update` created `users`, `scans`, `scan_total_keywords`, `scan_matched_keywords`, `scan_unmatched_keywords` on PostgreSQL 17 in Docker; not created on Supabase yet |
-| `POST /save-scan` upsert | Verified locally | Two saves for one email reused a single `users` row and produced two `scans`; response is flat JSON (no user object) |
-| `GET /history` | Verified locally | Returned two scans newest-first; unknown email returned `[]` |
+| Scan persistence schema (JPA + PostgreSQL) | Verified locally and on Supabase | `users`, `scans`, `scan_total_keywords`, `scan_matched_keywords`, `scan_unmatched_keywords` exist on PostgreSQL 17 in Docker **and** on the live Supabase project |
+| `POST /save-scan` upsert | Verified locally and on Supabase | Two saves for one email reused a single `users` row and produced two `scans`; live Supabase returned `200` with the saved scan (`85.5`, keyword arrays echoed back) |
+| `GET /history` | Verified locally and on Supabase | Returned scans newest-first; unknown email returned `[]`; live Supabase returned the row written by `/save-scan` |
 | Dashboard UI (`/dashboard`, New Scan + Scan History) | Implemented, build verified | `npm run build` passes; browser flow not exercised |
 
 ## In progress
@@ -61,7 +73,7 @@ Dashboard, scan persistence and the shared scan form are implemented on `feat/re
 | Configurable CORS origin | Not started | CORS is `*`; only the port is configurable (via `PORT`) |
 | Custom domain | Not started | Default `onrender.com` / `vercel.app` hostnames are in use |
 | Server-side authentication | Not started | Auth is frontend-only; `POST /check-resume`, `/save-scan` and `/history` all accept unauthenticated requests |
-| Database | Partially done | Entities, repositories and endpoints exist and are verified on a local PostgreSQL 17; the live Supabase database and its tables are not created yet |
+| Database | Partially done | Entities, repositories and endpoints work against both a local PostgreSQL 17 and the live Supabase database (via the IPv4 session pooler); tables already existed there with a manually created schema |
 | Supabase live deployment | Not started | Needs `DB_URL`, `DB_USER`, `DB_PASSWORD` on Render plus one ddl-auto run against the Supabase project |
 | OCR for scanned PDFs | Not started | No OCR dependency |
 | ATS formatting checks | Not started | No layout/format analysis |
@@ -88,7 +100,9 @@ Code inspection unless marked verified.
 16. **`/save-scan` trusts the client.** The email is taken from the request body, so a caller can write scans into any account.
 17. **Startup requires database env vars.** `spring.datasource.url=${DB_URL}` has no default; without `DB_URL`/`DB_PASSWORD` the application fails to start. The Render service must set them or the deployed API breaks.
 18. **Timezone pinned in code.** `AtsCheckerApplication` sets the JVM default to UTC because PgJDBC sends the host zone and PostgreSQL 17 rejects legacy ids such as `Asia/Calcutta`. This was a real startup failure, verified and fixed by running against local PostgreSQL.
-19. **Supabase tables not created.** The live Supabase project has no `users`/`scans` tables yet; only a local PostgreSQL 17 instance was used for verification.
+19. **Live Supabase schema was created by hand, not Hibernate.** The `users`/`scans`/keyword tables already existed in Supabase with `gen_random_uuid()` defaults, `ON DELETE CASCADE` FKs and no `not null` on `created_at`, which `ddl-auto=update` does not create. Hibernate only added the `keyword` columns. The three keyword tables still carry an unused legacy column (`total_keywords`, `matched_keywords`, `unmatched_keywords`, all null); the application writes only `keyword`. Dropping them is a manual, deliberate step.
+20. **Direct Supabase host is IPv6-only.** `db.wtcnbyycryyzplrwhhco.supabase.co` has no A record and this development machine has no global IPv6, so the direct connection string in the task description fails here. Local runs must use the session pooler (`aws-0-ap-northeast-1.pooler.supabase.com:5432`, user `postgres.wtcnbyycryyzplrwhhco`). Render will hit the same problem unless it uses the pooler too.
+21. **`.env.local` is required for local frontend testing.** `frontend/.env` points at Render; `frontend/.env.local` (gitignored) overrides `VITE_API_URL` to `http://localhost:8001/check-resume`. Vite only reads env files at dev-server start, so restart after editing.
 
 ## Technical debt
 
