@@ -70,7 +70,6 @@ export default function Dashboard() {
               Resume Analyzer
             </span>
           </button>
-          <span className="hidden text-sm text-gray-500 sm:block">{email}</span>
         </div>
       </header>
 
@@ -130,7 +129,6 @@ export default function Dashboard() {
               <ul className="space-y-4">
                 {scans.map((scan) => {
                   const score = Number(scan.matchPercentage) || 0
-                  const missing = scan.unmatchedKeywords ?? []
                   return (
                     <li key={scan.id} className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
                       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -166,25 +164,6 @@ export default function Dashboard() {
                           View Details
                         </button>
                       </div>
-
-                      {missing.length > 0 && (
-                        <ul className="mt-4 flex flex-wrap gap-2">
-                          {missing.slice(0, 12).map((k, i) => (
-                            <li
-                              key={`${k}-${i}`}
-                              className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-700"
-                            >
-                              <X className="h-3 w-3" aria-hidden="true" />
-                              {k}
-                            </li>
-                          ))}
-                          {missing.length > 12 && (
-                            <li className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-600">
-                              +{missing.length - 12} more
-                            </li>
-                          )}
-                        </ul>
-                      )}
                     </li>
                   )
                 })}
