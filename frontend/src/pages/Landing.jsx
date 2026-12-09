@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowRight, FileText, Gauge, ScanSearch, Upload, X, Check } from 'lucide-react'
 import heroBg from '../images/bg.jpg'
 import { gsap, useGSAP, prefersReducedMotion } from '../lib/gsap.js'
+import { supabase } from '../lib/supabaseClient.js'
+import { useSession } from '../lib/useSession.js'
 
 const FEATURES = [
   { icon: FileText, title: 'PDFBox extraction', text: 'Pulls every line of text from your PDF, exactly like a real ATS parser.' },
@@ -22,6 +24,7 @@ export default function Landing() {
   const [desc, setDesc] = useState('')
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
+  const session = useSession()
 
   useGSAP(
     () => {
@@ -64,10 +67,15 @@ export default function Landing() {
     setFile(f)
   }
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
     if (!file) return setError('Add your resume PDF first.')
     if (!desc.trim()) return setError('Paste the job description before analyzing.')
+
+    // Stops at the form instead of /loading, so the chosen file is not lost.
+    const { data } = await supabase.auth.getSession()
+    if (!data.session) return setError('Please log in to analyze your resume.')
+
     setError('')
     navigate('/loading', { state: { file, desc: desc.trim(), fileName: file.name } })
   }
@@ -93,20 +101,32 @@ export default function Landing() {
             </span>
           </button>
           <nav className="flex items-center gap-2.5" aria-label="Account">
-            <button
-              type="button"
-              onClick={() => navigate('/login')}
-              className="cursor-pointer rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-[#0b0d14] transition-colors duration-200 hover:border-gray-400 hover:bg-gray-50"
-            >
-              Log in
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/login')}
-              className="cursor-pointer rounded-full bg-[#0b0d14] px-4 py-2 text-sm font-semibold text-white transition-colors duration-200 hover:bg-black"
-            >
-              Sign up
-            </button>
+            {session === undefined ? null : session ? (
+              <button
+                type="button"
+                onClick={() => supabase.auth.signOut()}
+                className="cursor-pointer rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-[#0b0d14] transition-colors duration-200 hover:border-gray-400 hover:bg-gray-50"
+              >
+                Sign Out
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => navigate('/login')}
+                  className="cursor-pointer rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-[#0b0d14] transition-colors duration-200 hover:border-gray-400 hover:bg-gray-50"
+                >
+                  Log in
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/login')}
+                  className="cursor-pointer rounded-full bg-[#0b0d14] px-4 py-2 text-sm font-semibold text-white transition-colors duration-200 hover:bg-black"
+                >
+                  Sign up
+                </button>
+              </>
+            )}
           </nav>
         </div>
       </header>
