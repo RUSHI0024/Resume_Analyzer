@@ -31,6 +31,7 @@ Working prototype, now deployed: the backend runs on Render and the React fronte
 - Row counts after the save: `users` 1, `scans` 1, `scan_total_keywords` 2, `scan_matched_keywords` 1, `scan_unmatched_keywords` 1.
 - `POST /check-resume` with the same PDF and description → HTTP 200, `83.33% of keywords matched`.
 - Frontend dev server on 5173 (Vite 8.4.2); `/`, `/login`, `/dashboard` all HTTP 200; served module reports `VITE_API_URL: http://localhost:8001/check-resume`.
+- Local backend restarted from a fresh `mvn clean package -DskipTests` JAR after uncommitted source edits to `SaveScanRequest`, `Scan` and `ScanService` (Postgres `text[]` columns); the previously running JVM served stale `target/classes` and `/save-scan` failed with 500 (`relation "scan_matched_keywords" does not exist`). After rebuild + restart: `/save-scan` → 200 and `/history` returned the saved scan.
 - Not verified: an authenticated browser run (no browser automation available and no account credentials), Google OAuth from `http://localhost:5173`, and Render with Supabase env vars.
 - Frontend-to-backend contract exercised with the exact payload `Result.jsx` builds: `/check-resume` result (6 keywords, 1 unmatched, 83.33) → `POST /save-scan` → 200 → `GET /history?email=frontend-flow@example.com` returned it. Supabase `scans` then held both test rows joined to their `users` emails.
 

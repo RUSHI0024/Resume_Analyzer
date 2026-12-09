@@ -25,7 +25,6 @@ public class ScanService {
 
 	@Transactional
 	public Scan saveScan(SaveScanRequest request) {
-
 		if (request.getEmail() == null || request.getEmail().isBlank()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "email is required");
 		}

@@ -6,7 +6,6 @@ import lombok.Data;
 
 @Data
 public class SaveScanRequest {
-
 	private String email;
 	private String fileName;
 	private Double matchPercentage;

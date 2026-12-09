@@ -9,9 +9,7 @@ import org.hibernate.annotations.CreationTimestamp;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
-import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
-import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -33,26 +31,20 @@ public class Scan {
 
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "user_id", nullable = false)
-	@JsonIgnore // keeps the response flat and avoids serialising the lazy relation
+	@JsonIgnore
 	private User user;
 
 	private String fileName;
 
 	private Double matchPercentage;
 
-	@ElementCollection
-	@CollectionTable(name = "scan_total_keywords", joinColumns = @JoinColumn(name = "scan_id"))
-	@Column(name = "keyword")
+	@Column(columnDefinition = "text[]")
 	private List<String> totalKeywords = new ArrayList<>();
 
-	@ElementCollection
-	@CollectionTable(name = "scan_matched_keywords", joinColumns = @JoinColumn(name = "scan_id"))
-	@Column(name = "keyword")
+	@Column(columnDefinition = "text[]")
 	private List<String> matchedKeywords = new ArrayList<>();
 
-	@ElementCollection
-	@CollectionTable(name = "scan_unmatched_keywords", joinColumns = @JoinColumn(name = "scan_id"))
-	@Column(name = "keyword")
+	@Column(columnDefinition = "text[]")
 	private List<String> unmatchedKeywords = new ArrayList<>();
 
 	@CreationTimestamp
