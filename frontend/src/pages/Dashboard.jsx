@@ -49,8 +49,10 @@ export default function Dashboard() {
   }, [email])
 
   const signOut = async () => {
-    await supabase.auth.signOut()
+    // Navigate before signing out; otherwise ProtectedRoute sees no session first
+    // and bounces the visitor to /login instead of the landing page.
     navigate('/', { replace: true })
+    await supabase.auth.signOut()
   }
 
   return (
