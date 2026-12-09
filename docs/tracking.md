@@ -4,7 +4,7 @@ Last reviewed: 2026-12-08.
 
 ## Completion overview
 
-Working prototype, now deployed: the backend runs on Render and the React frontend on Vercel. The core happy path is implemented and manually verified: upload a text-based PDF, paste a job description, receive keyword match results. Supabase authentication (Google OAuth + email/password) was added to the frontend on 2026-12-09; it compiles but has not been exercised against a live Supabase project because `VITE_SUPABASE_ANON_KEY` is still a placeholder. It is not production-ready: there are no automated tests, no input validation, no server-side auth (the API stays public), matching is a raw substring heuristic, and CORS is open to all origins.
+Working prototype, now deployed: the backend runs on Render and the React frontend on Vercel. The core happy path is implemented and manually verified: upload a text-based PDF, paste a job description, receive keyword match results. Supabase authentication (Google OAuth + email/password) was added to the frontend on 2026-12-09; the publishable key is configured and validated against the Supabase auth endpoint, but a full browser sign-in has not been exercised. It is not production-ready: there are no automated tests, no input validation, no server-side auth (the API stays public), matching is a raw substring heuristic, and CORS is open to all origins.
 
 ## Verification evidence (2026-12-08)
 
@@ -40,7 +40,7 @@ Only items verified by execution are marked verified.
 | Frontend deployed to Vercel | Verified | `https://resumeanalyzer-srk-8991.vercel.app` serves the React SPA at the root URL |
 | React SPA on Vercel (root dir `frontend/`, Vite preset) | Verified | Build `READY` for `d0315f9`; `/`, `/loading`, `/result` return HTTP 200; bundle contains `VITE_API_URL` |
 | SPA deep-link fallback | Verified | `frontend/vercel.json` rewrite; `/result` returns 200 on direct load |
-| Supabase auth UI (Google + email/password) | Implemented, build only | `npm run build` passes with `@supabase/supabase-js`; sign-in/sign-up/OAuth not run — anon key is the `YOUR_ANON_KEY_HERE` placeholder |
+| Supabase auth UI (Google + email/password) | Implemented, build verified | Publishable key accepted by `/auth/v1/token` (real key returned `invalid_credentials`, bogus key returned 401); `npm run build` passes; browser sign-in not exercised |
 
 ## In progress
 

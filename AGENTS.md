@@ -89,7 +89,7 @@ src/main/resources/
 - No authentication or authorization exists; the endpoint is public. Do not document or imply otherwise.
 - CORS is currently open (`@CrossOrigin(origins = "*")` in `AtsCheckerController`) so cloud frontends can call the API. It must be restricted to the real frontend origin before production. Change it only deliberately and record why.
 - Uploads currently have no type/size validation. Any new upload handling must validate content type/extension and size before parsing.
-- Never commit secrets, credentials, or `.env` values. None exist in the repository today.
+- Never commit secrets or private keys. `frontend/.env` is tracked and holds the Supabase **publishable** key, which is safe to expose because Vite inlines it into the client bundle anyway. Never commit a `service_role` key or any other private credential.
 - Resume contents are sensitive personal data. Do not log or persist resumes without an explicit requirement.
 
 ## Database conventions
