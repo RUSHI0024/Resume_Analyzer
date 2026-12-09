@@ -38,9 +38,17 @@ mvnw
 
 ### AI skill files (local tooling, not part of the app)
 .opencode/
+.agents/
 
 ### Local secrets (never commit)
 src/main/resources/application-local.properties
+frontend/.env.local
 
-### Local run logs
+### Local-only databases / tooling
+supabase/
+
+### Local run logs and scratch files
 *.log
+backend-dev.log
+server.log
+design.txt
