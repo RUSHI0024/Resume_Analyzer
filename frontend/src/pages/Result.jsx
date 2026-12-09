@@ -65,9 +65,9 @@ export default function Result() {
     { scope: rootRef, dependencies: [result] },
   )
 
-  // Signed-in users get the scan saved; guests just see the analysis.
+  // Signed-in users get the scan saved; guests and history views do not.
   useEffect(() => {
-    if (!result || !email || savedRef.current) return
+    if (!result || !email || savedRef.current || state?.fromHistory) return
     savedRef.current = true
     saveScan({
       email,

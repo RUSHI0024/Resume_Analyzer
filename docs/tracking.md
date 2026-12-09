@@ -32,6 +32,7 @@ Working prototype, now deployed: the backend runs on Render and the React fronte
 - `POST /check-resume` with the same PDF and description → HTTP 200, `83.33% of keywords matched`.
 - Frontend dev server on 5173 (Vite 8.4.2); `/`, `/login`, `/dashboard` all HTTP 200; served module reports `VITE_API_URL: http://localhost:8001/check-resume`.
 - Not verified: an authenticated browser run (no browser automation available and no account credentials), Google OAuth from `http://localhost:5173`, and Render with Supabase env vars.
+- Frontend-to-backend contract exercised with the exact payload `Result.jsx` builds: `/check-resume` result (6 keywords, 1 unmatched, 83.33) → `POST /save-scan` → 200 → `GET /history?email=frontend-flow@example.com` returned it. Supabase `scans` then held both test rows joined to their `users` emails.
 
 ## Completed features
 
@@ -56,7 +57,7 @@ Only items verified by execution are marked verified.
 | Scan persistence schema (JPA + PostgreSQL) | Verified locally and on Supabase | `users`, `scans`, `scan_total_keywords`, `scan_matched_keywords`, `scan_unmatched_keywords` exist on PostgreSQL 17 in Docker **and** on the live Supabase project |
 | `POST /save-scan` upsert | Verified locally and on Supabase | Two saves for one email reused a single `users` row and produced two `scans`; live Supabase returned `200` with the saved scan (`85.5`, keyword arrays echoed back) |
 | `GET /history` | Verified locally and on Supabase | Returned scans newest-first; unknown email returned `[]`; live Supabase returned the row written by `/save-scan` |
-| Dashboard UI (`/dashboard`, New Scan + Scan History) | Implemented, build verified | `npm run build` passes; browser flow not exercised |
+| Dashboard UI (`/dashboard`, New Scan + Scan History) | Implemented, build verified | `npm run build` passes; history rows show date, file name, colour-coded score, unmatched pills and a **View Details** button that reopens `/result` with `fromHistory` so it is not saved twice; browser flow not exercised |
 
 ## In progress
 
