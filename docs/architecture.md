@@ -215,6 +215,7 @@ flowchart LR
   - `spring.datasource.password=${DB_PASSWORD}`
   - `spring.jpa.hibernate.ddl-auto=update`
   - `spring.jpa.database-platform=org.hibernate.dialect.PostgreSQLDialect`
+  - `spring.datasource.hikari.maximum-pool-size=${DB_POOL_SIZE:3}`, `spring.datasource.hikari.minimum-idle=1` (the Supabase session pooler allows 15 clients in total, so each instance must stay small for a deploy overlap to fit)
   - `cors.allowed-origins=${CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,https://resumeanalyzer-srk-8991.vercel.app}`
 - `frontend/.env`: `VITE_API_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (Vite inlines `VITE_*` variables at build time).
 

@@ -1,10 +1,10 @@
 # Project tracking
 
-Last reviewed: 2026-12-09.
+Last reviewed: 2026-12-10.
 
 ## Completion overview
 
-Working prototype, now deployed: the backend runs on Render and the React frontend on Vercel. The core happy path is implemented and manually verified: upload a text-based PDF, paste a job description, receive keyword match results. Supabase authentication (Google OAuth + email/password) was added to the frontend on 2026-12-09; the publishable key is configured and validated against the Supabase auth endpoint, but a full browser sign-in has not been exercised. A user dashboard with scan history (`/dashboard`) and JPA/PostgreSQL persistence was added the same day. On 2026-12-09 the persistence layer was exercised end-to-end against the **live Supabase project** through the IPv4 session pooler: rows were written to and read back from `users`/`scans`/keyword tables, and `/check-resume` kept working. The direct `db.<ref>.supabase.co` host is IPv6-only and unreachable from the development machine, so the pooler is required. It is not production-ready: there are no automated tests, no input validation, no server-side auth (the API stays public), matching is a raw substring heuristic, and CORS is open to all origins.
+Working prototype, now deployed: the backend runs on Render and the React frontend on Vercel. The core happy path is implemented and manually verified: upload a text-based PDF, paste a job description, receive keyword match results. Supabase authentication (Google OAuth + email/password) was added to the frontend on 2026-12-09; the publishable key is configured and validated against the Supabase auth endpoint, but a full browser sign-in has not been exercised. A user dashboard with scan history (`/dashboard`) and JPA/PostgreSQL persistence was added the same day. On 2026-12-09 the persistence layer was exercised end-to-end against the **live Supabase project** through the IPv4 session pooler: rows were written to and read back from `users`/`scans`/keyword tables, and `/check-resume` kept working. The direct `db.<ref>.supabase.co` host is IPv6-only and unreachable from the development machine, so the pooler is required. It is not production-ready: there are no automated tests, no input validation, no server-side auth (the API stays public), matching is a raw substring heuristic, and CORS is restricted to configured origins (`cors.allowed-origins`).
 
 ## Verification evidence (2026-12-08)
 
@@ -35,6 +35,18 @@ Working prototype, now deployed: the backend runs on Render and the React fronte
 - Not verified: an authenticated browser run (no browser automation available and no account credentials), Google OAuth from `http://localhost:5173`, and Render with Supabase env vars.
 - Frontend-to-backend contract exercised with the exact payload `Result.jsx` builds: `/check-resume` result (6 keywords, 1 unmatched, 83.33) → `POST /save-scan` → 200 → `GET /history?email=frontend-flow@example.com` returned it. Supabase `scans` then held both test rows joined to their `users` emails.
 
+## Verification evidence (2026-12-10)
+
+- The Render deploy of `2083cb9` failed. Render reported `Port scan timeout reached, no open ports detected`, and the container log showed the Spring context closing (`Closing JPA EntityManagerFactory`, `HikariPool-1 - Shutdown initiated`).
+- Root cause reproduced locally: Supabase's **session pooler** (`:5432`) accepts only 15 clients in total, while HikariCP's default `maximum-pool-size` is 10 per instance. A deploy runs the old and new instance at the same time, so the new instance cannot open its startup connection and dies before it binds a port.
+  - With two instances connected, a third container of the same image exited with `HikariPool-1 - Exception during pool initialization ... FATAL: (EMAXCONNSESSION) max clients reached in session mode`; `psql` on `:5432` was refused with the same error while those instances were up.
+  - Matches production: the deployed API answered `/history` with a transport timeout while the pooler was saturated and HTTP 200 again once the extra sessions were released.
+- Fix: `spring.datasource.hikari.maximum-pool-size=${DB_POOL_SIZE:3}` and `minimum-idle=1` in `application.properties`, so each instance takes 3 of the 15 pooler clients.
+- Verified after the fix, Render-style (`java -jar` with only `PORT`, `DB_URL`, `DB_USER`, `DB_PASSWORD`; no profile): started in 13.5 s on port 10000, `/check-resume` 200, `/save-scan` 200, `/history` 200; preflight echoed `http://localhost:5173` and the Vercel origin, `https://evil.example` → 403.
+- `docker build` (multi-stage Dockerfile) succeeded (351 MB image) and the container started on `PORT` and served `/check-resume` 200, so the Docker path is no longer unverified.
+- Local dev servers re-verified after the change: backend 8001 (`/check-resume` 200, `/history` 200) and Vite 5173 (`/`, `/login`, `/dashboard` 200).
+- Not verified: the Render redeploy itself (needs the fix pushed), and the authenticated browser flow.
+
 ## Completed features
 
 Only items verified by execution are marked verified.
@@ -48,7 +60,7 @@ Only items verified by execution are marked verified.
 | Substring matching and percentage calculation | Verified | Response showed 3 unmatched keywords and 70.00% |
 | JSON response contract (`ATSDetail`) | Verified | Response contained `totalKeywords`, `unMatchedKeywords`, `matchPercentage` |
 | Classpath model + stopword loading | Verified | JAR served a request when launched from `%TEMP%`, not the repository root |
-| CORS for any origin (`*`) | Verified | Preflight with `Origin: https://example.com` returned 200 and `Access-Control-Allow-Origin: *` |
+| CORS restricted to configured origins | Verified | `CorsConfig` reads `cors.allowed-origins`; preflight echoed `http://localhost:5173` and the Vercel origin, returned 403 for `https://evil.example` |
 | Static upload form and fetch call | Implemented, API verified | Code inspected; browser end-to-end flow not re-run in this pass |
 | Backend deployed to Render | Verified | `https://resume-analyzer-yj0r.onrender.com/check-resume` returned HTTP 200 with JSON |
 | Frontend deployed to Vercel | Verified | `https://resumeanalyzer-srk-8991.vercel.app` serves the React SPA at the root URL |
@@ -59,10 +71,11 @@ Only items verified by execution are marked verified.
 | `POST /save-scan` upsert | Verified locally and on Supabase | Two saves for one email reused a single `users` row and produced two `scans`; live Supabase returned `200` with the saved scan (`85.5`, keyword arrays echoed back) |
 | `GET /history` | Verified locally and on Supabase | Returned scans newest-first; unknown email returned `[]`; live Supabase returned the row written by `/save-scan` |
 | Dashboard UI (`/dashboard`, New Scan + Scan History) | Implemented, build verified | `npm run build` passes; history rows show date, file name, colour-coded score, unmatched pills and a **View Details** button that reopens `/result` with `fromHistory` so it is not saved twice; browser flow not exercised |
+| Docker image (multi-stage Maven → Temurin 17 JRE) | Verified | `docker build` produced a 351 MB image; the container started on `$PORT` and served `/check-resume` 200 |
 
 ## In progress
 
-Dashboard, scan persistence and the shared scan form are implemented on `feat/react-frontend` and committed locally; nothing has been pushed. The live Supabase database is still empty because the connection string and password could not be retrieved on this machine.
+Dashboard, scan persistence and the shared scan form are implemented and pushed (`feat/react-frontend`, `main`). The live Supabase database is populated (rows verified through the IPv4 session pooler on 2026-12-09 and again on 2026-12-10). The open item is the Render redeploy: the deployed build is still `2083cb9`, whose deploy failed on the session-pooler client cap; the pool fix is verified locally and waiting to be pushed.
 
 ## Pending features (not started)
 
@@ -72,11 +85,11 @@ Dashboard, scan persistence and the shared scan form are implemented on `feat/re
 | Richer response | Not started | Matched keywords, categories, suggestions, resume/job insights |
 | Input validation | Not started | File type/size checks, clear 4xx errors |
 | Automated tests | Not started | No unit or integration tests |
-| Configurable CORS origin | Implemented (compile verified) | `CorsConfig` (`WebMvcConfigurer`) reads `cors.allowed-origins` (`${CORS_ORIGINS:...}`), defaulting to `localhost:5173`, `127.0.0.1:5173`, and `https://resumeanalyzer-srk-8991.vercel.app`; runtime preflight not yet re-run |
+| Configurable CORS origin | Verified | `CorsConfig` (`WebMvcConfigurer`) reads `cors.allowed-origins` (`${CORS_ORIGINS:...}`), defaulting to `localhost:5173`, `127.0.0.1:5173`, and `https://resumeanalyzer-srk-8991.vercel.app`; preflight verified 2026-12-10 (allowed origins echoed, `https://evil.example` → 403) |
 | Custom domain | Not started | Default `onrender.com` / `vercel.app` hostnames are in use |
 | Server-side authentication | Not started | Auth is frontend-only; `POST /check-resume`, `/save-scan` and `/history` all accept unauthenticated requests |
 | Database | Partially done | Entities, repositories and endpoints work against both a local PostgreSQL 17 and the live Supabase database (via the IPv4 session pooler); tables already existed there with a manually created schema |
-| Supabase live deployment | Not started | Needs `DB_URL`, `DB_USER`, `DB_PASSWORD` on Render plus one ddl-auto run against the Supabase project |
+| Supabase live deployment | Partially done | Render holds the `DB_URL`/`DB_USER`/`DB_PASSWORD` env vars and writes were verified live; the pending piece is a successful redeploy with the pool-size fix |
 | OCR for scanned PDFs | Not started | No OCR dependency |
 | ATS formatting checks | Not started | No layout/format analysis |
 
@@ -90,10 +103,10 @@ Code inspection unless marked verified.
 4. **Possible empty keyword.** Punctuation-only tokens can become an empty string after cleanup; `pdfContent.contains("")` is always true, which would inflate the score.
 5. **Inconsistent slash branch.** Tokens containing `/` are split and added without lowercasing or stopword filtering, unlike the normal branch.
 6. **Response inconsistency.** `totalKeywords` keeps original casing while `unMatchedKeywords` is lowercased, and matched keywords are not returned.
-7. **Docker image never built.** The Dockerfile now builds the JAR inside the image (multi-stage Maven) and the port comes from `PORT`, but Docker Desktop was not running on the development machine, so `docker build` and container startup remain unverified.
+7. **Session pooler caps clients at 15.** Supabase's session pooler (`:5432`) accepts 15 clients in total, and that cap — not the application — caused the failed Render deploy on 2026-12-10: old and new instance each opened HikariCP's default 10 connections, so the new instance died at startup and Render saw no open port. Hikari is now capped at `DB_POOL_SIZE` (default 3) per instance. The transaction pooler (`:6543`) has a far higher client limit and is the scaling fix, but it needs `prepareThreshold=0` on the JDBC URL.
 8. **No upload validation.** File type, extension, and size are unchecked. Invalid or corrupt PDFs propagate `IOException` and return HTTP 500.
 9. **Scanned PDFs unsupported.** PDFBox extracts no text from image-only PDFs; the result is 0% or `NaN` with no warning.
-10. **CORS restricted by configuration.** `CorsConfig` replaces `@CrossOrigin(origins = "*")` with `cors.allowed-origins` (`${CORS_ORIGINS:...}`), defaulting to localhost Vite dev origins and the Vercel frontend URL. Runtime preflight verification against the updated config is still pending.
+10. **CORS restricted by configuration.** `CorsConfig` replaces `@CrossOrigin(origins = "*")` with `cors.allowed-origins` (`${CORS_ORIGINS:...}`), defaulting to localhost Vite dev origins and the Vercel frontend URL. Verified 2026-12-10: allowed origins are echoed back, other origins get 403. Preview deployments on Vercel are not in the default list and need `CORS_ORIGINS`.
 11. **Static shared NLP instances.** Tokenizer, POS tagger, and stopword list are static fields assigned by an instance `@PostConstruct` method. Thread safety under concurrent requests is unverified.
 12. **No automated tests.** Behavior is only manually verified. `mvn test` runs zero tests.
 13. **Tracked log file.** `server.log` is committed to Git.
