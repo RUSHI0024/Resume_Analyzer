@@ -45,7 +45,15 @@ Working prototype, now deployed: the backend runs on Render and the React fronte
 - Verified after the fix, Render-style (`java -jar` with only `PORT`, `DB_URL`, `DB_USER`, `DB_PASSWORD`; no profile): started in 13.5 s on port 10000, `/check-resume` 200, `/save-scan` 200, `/history` 200; preflight echoed `http://localhost:5173` and the Vercel origin, `https://evil.example` → 403.
 - `docker build` (multi-stage Dockerfile) succeeded (351 MB image) and the container started on `PORT` and served `/check-resume` 200, so the Docker path is no longer unverified.
 - Local dev servers re-verified after the change: backend 8001 (`/check-resume` 200, `/history` 200) and Vite 5173 (`/`, `/login`, `/dashboard` 200).
-- Not verified: the Render redeploy itself (needs the fix pushed), and the authenticated browser flow.
+- Not verified: the authenticated browser flow.
+
+## Verification evidence (2026-12-10, Docker Compose)
+
+- `docker compose up -d --build` brought the whole stack up: `api` built from the repo `Dockerfile` on `:8001`, `web` running the Vite dev server from `node:22-alpine` on `:5173`.
+- API: `/check-resume` → 200 (`83.33% of keywords matched`), `/save-scan` → 200, `/history` → 200; the saved row was deleted afterwards so no test data was left behind.
+- Frontend: `/`, `/login`, `/dashboard` → 200; CORS preflight from `http://localhost:5173` echoed the origin.
+- Pooler sessions while both containers ran: 4 of 15, so the `DB_POOL_SIZE=3` default holds.
+- Database credentials come from the gitignored `docker.env`, which is not committed.
 
 ## Completed features
 

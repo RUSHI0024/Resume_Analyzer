@@ -52,3 +52,6 @@ supabase/
 backend-dev.log
 server.log
 design.txt
+
+### Local docker compose secrets
+docker.env

@@ -152,8 +152,18 @@ npm run dev      # Vite dev server
 npm run build    # production build into frontend/dist
 ```
 
-- The SPA reads `VITE_API_URL` from `frontend/.env` (currently the deployed Render endpoint). For local backend testing set it to `http://localhost:8001/check-resume`. CORS on the backend is `*`, so any dev origin is accepted.
+- The SPA reads `VITE_API_URL` from `frontend/.env` (currently the deployed Render endpoint). For local backend testing set it to `http://localhost:8001/check-resume`. CORS is restricted to `cors.allowed-origins`, which includes `http://localhost:5173` by default.
 - Vercel builds from `frontend/` (Vite preset, output `dist`); `frontend/vercel.json` rewrites unknown paths to `index.html` so `/loading` and `/result` survive a refresh.
+- Whole stack in Docker:
+
+```powershell
+# one-time: put DB_URL / DB_USER / DB_PASSWORD / PORT into the gitignored docker.env
+docker compose up -d --build    # api on :8001, Vite dev server on :5173
+docker compose logs -f
+docker compose down
+```
+
+`docker-compose.yml` builds the `api` service from the existing `Dockerfile` and runs the frontend from `node:22-alpine` (`npm ci && npm run dev --host 0.0.0.0`). Never commit `docker.env`.
 
 ## Git and change-management rules
 
