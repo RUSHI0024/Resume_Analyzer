@@ -139,9 +139,9 @@ export default function Landing() {
               .
             </h1>
             <p data-hero-desc className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-gray-600 sm:text-lg">
-              A filter drops it before a person ever sees it. Resume Analyzer flags the skills and
-              keywords a job description wants and writes them into your experience in your voice,
-              so you land more interviews.
+              An ATS filter can reject it before a person ever sees it. Resume Analyzer shows the
+              score that filter would give you and the exact keywords your resume is missing, so you
+              can add them where they belong — in your own words.
             </p>
           </div>
 
