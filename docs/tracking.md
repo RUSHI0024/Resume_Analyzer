@@ -72,7 +72,7 @@ Dashboard, scan persistence and the shared scan form are implemented on `feat/re
 | Richer response | Not started | Matched keywords, categories, suggestions, resume/job insights |
 | Input validation | Not started | File type/size checks, clear 4xx errors |
 | Automated tests | Not started | No unit or integration tests |
-| Configurable CORS origin | Not started | CORS is `*`; only the port is configurable (via `PORT`) |
+| Configurable CORS origin | Implemented (compile verified) | `CorsConfig` (`WebMvcConfigurer`) reads `cors.allowed-origins` (`${CORS_ORIGINS:...}`), defaulting to `localhost:5173`, `127.0.0.1:5173`, and `https://resumeanalyzer-srk-8991.vercel.app`; runtime preflight not yet re-run |
 | Custom domain | Not started | Default `onrender.com` / `vercel.app` hostnames are in use |
 | Server-side authentication | Not started | Auth is frontend-only; `POST /check-resume`, `/save-scan` and `/history` all accept unauthenticated requests |
 | Database | Partially done | Entities, repositories and endpoints work against both a local PostgreSQL 17 and the live Supabase database (via the IPv4 session pooler); tables already existed there with a manually created schema |
@@ -93,7 +93,7 @@ Code inspection unless marked verified.
 7. **Docker image never built.** The Dockerfile now builds the JAR inside the image (multi-stage Maven) and the port comes from `PORT`, but Docker Desktop was not running on the development machine, so `docker build` and container startup remain unverified.
 8. **No upload validation.** File type, extension, and size are unchecked. Invalid or corrupt PDFs propagate `IOException` and return HTTP 500.
 9. **Scanned PDFs unsupported.** PDFBox extracts no text from image-only PDFs; the result is 0% or `NaN` with no warning.
-10. **CORS open to all origins.** `@CrossOrigin(origins = "*")` was set deliberately for cloud frontends; it must be narrowed to the real frontend origin before production. (Verified via preflight response.)
+10. **CORS restricted by configuration.** `CorsConfig` replaces `@CrossOrigin(origins = "*")` with `cors.allowed-origins` (`${CORS_ORIGINS:...}`), defaulting to localhost Vite dev origins and the Vercel frontend URL. Runtime preflight verification against the updated config is still pending.
 11. **Static shared NLP instances.** Tokenizer, POS tagger, and stopword list are static fields assigned by an instance `@PostConstruct` method. Thread safety under concurrent requests is unverified.
 12. **No automated tests.** Behavior is only manually verified. `mvn test` runs zero tests.
 13. **Tracked log file.** `server.log` is committed to Git.

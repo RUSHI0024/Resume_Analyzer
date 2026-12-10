@@ -1,50 +1,58 @@
 # Architecture
 
-Last verified against source: 2026-12-08.
+Last verified against source: 2026-12-10.
 
 ## System overview
 
-Resume Analyzer is a stateless Spring Boot REST service plus a standalone static HTML page. The browser uploads a PDF resume and a job description; the backend extracts resume text with PDFBox, extracts keywords from the description with OpenNLP, and compares them with a substring check. The response contains the keyword match percentage and the unmatched keyword list.
+Resume Analyzer is a full-stack ATS keyword-matching application composed of a Spring Boot REST API and a React single-page application (`frontend/`). The browser uploads a PDF resume and a job description; the backend extracts resume text with Apache PDFBox, extracts keywords from the job description with Apache OpenNLP, and compares them with a substring check to return a match percentage and unmatched keywords.
 
-There is no database, authentication layer, or server-side external integration.
+Signed-in users authenticate on the client via Supabase Auth (Google OAuth or email/password), can view past scans on a dashboard, and persist scan results to PostgreSQL (hosted on Supabase) through Spring Data JPA. The legacy root `index.html` is kept for reference only and is not part of the deployed build.
 
 ## Technology stack and responsibilities
 
 | Layer | Technology | Version | Responsibility |
 |---|---|---|---|
-| HTTP | Spring Boot Web / embedded Tomcat | 3.0.2 | Serves the REST API on port 8001 |
-| Controller | `AtsCheckerController` | — | Maps `POST /check-resume`, applies CORS |
-| Orchestration | `AtsCheckerService` | — | Calls PDF and keyword services, performs matching, builds response |
-| PDF extraction | Apache PDFBox / FontBox | 2.0.24 | Reads the uploaded PDF stream and extracts text |
+| HTTP / API | Spring Boot Web / embedded Tomcat | 3.0.2 | Serves the REST API on `${PORT:8001}` |
+| Controller | `AtsCheckerController` | — | Maps `POST /check-resume`, `POST /save-scan`, `GET /history` |
+| Config | `CorsConfig` | — | Global `WebMvcConfigurer` restricting CORS via `cors.allowed-origins` |
+| Orchestration & Persistence | `AtsCheckerService`, `ScanService` | — | Coordinates PDF/keyword matching and user/scan persistence |
+| PDF extraction | Apache PDFBox / FontBox | 2.0.24 | Reads the uploaded PDF stream in memory and extracts text |
 | NLP | Apache OpenNLP | 2.1.1 | Tokenizes and POS-tags the job description |
-| Utility | Lombok, Commons IO | managed / 2.11.0 | Boilerplate generation, stopword file reading |
-| Frontend | Plain HTML/CSS/JS | none | Upload form, calls the API, renders result |
+| Data access | Spring Data JPA / PostgreSQL JDBC | 3.0.2 / managed | Persists `users` and `scans` (with `text[]` keyword columns) |
+| Utility | Lombok, Commons IO | 1.18.36 / 2.11.0 | Boilerplate generation (`@Data`, `@RequiredArgsConstructor`), stopword reading |
+| Frontend | React, Vite, Tailwind CSS | 19.3.1 / 8.4.2 / 4.3.5 | SPA UI (`frontend/`), routing (`react-router-dom` 7.18.7), GSAP animations |
+| Auth (client) | `@supabase/supabase-js` | 2.120.0 | Client-side Google OAuth and email/password authentication |
 
 ## High-level architecture
 
 ```mermaid
 flowchart LR
-    FE["index.html (browser)"] -->|"POST /check-resume (file, desc)"| C["AtsCheckerController"]
+    U["Browser (React SPA on Vercel)"] -->|"OAuth / Email Auth"| SA["Supabase Auth"]
+    U -->|"POST /check-resume (file, desc)"| C["AtsCheckerController (Render)"]
+    U -->|"POST /save-scan, GET /history"| C
     C --> S["AtsCheckerService"]
-    S -->|"file"| P["ScanPdfService"]
-    S -->|"desc"| K["KeywordExtractorService"]
-    P -->|"PDFBox 2.0.24"| RT["Resume text (lowercase)"]
-    K -->|"OpenNLP 2.1.1 + stopwords.txt"| KS["Job keywords (Set)"]
-    RT --> S
-    KS --> S
-    S -->|"ATSDetail"| C
-    C -->|"JSON"| FE
+    C --> SS["ScanService"]
+    S -->|"file"| P["ScanPdfService (PDFBox)"]
+    S -->|"desc"| K["KeywordExtractorService (OpenNLP)"]
+    SS --> R["UserRepository / ScanRepository"]
+    R -->|"Spring Data JPA"| DB["PostgreSQL (Supabase)"]
 ```
 
 ## Frontend architecture
 
 - `frontend/` is a Vite + React 19 single-page app styled with Tailwind CSS v4. `npm run build` emits a static bundle to `frontend/dist`; there is no server-side rendering.
-- Routing is client-side (`react-router-dom`): `/` is the upload form, `/loading` shows progress while the request runs, `/result` renders the analysis. Unknown paths redirect to `/`.
-- `src/api.js` owns the backend call: it posts `FormData` with `file` and `desc` to `import.meta.env.VITE_API_URL`, rejects non-2xx responses, and normalises `matchPercentage` (accepts either a number or the legacy `"83.33% of keywords matched"` string).
-- The API URL comes from `frontend/.env` (`VITE_API_URL`), which Vite inlines at build time. It is tracked in Git; changing it requires a rebuild, not just a restart.
-- Animations use GSAP (`src/components/Backdrop.jsx`, `src/lib/gsap.js`). `main.jsx` deliberately omits `StrictMode` so the dev double-mount cannot fire the analyze POST twice.
-- `frontend/vercel.json` rewrites non-asset paths to `/index.html`, which is what keeps `/result` working when opened directly.
-- The legacy root `index.html` is a plain-HTML page kept for reference; it is not part of the deployed build.
+- Routing is client-side (`react-router-dom` in `src/main.jsx`):
+  - `/` (`Landing.jsx`): Public landing page with hero section and `ScanForm`.
+  - `/login` (`Login.jsx`): Supabase Auth sign-in/sign-up (Google OAuth + email/password).
+  - `/dashboard` (`Dashboard.jsx`, wrapped in `ProtectedRoute`): Tabbed view for running a **New Scan** or browsing **Scan History** (`GET /history?email=...`).
+  - `/loading` (`Loading.jsx`, wrapped in `ProtectedRoute`): Fires `POST /check-resume` on mount, displays progress steps and a cold-start notice after 5s, and navigates to `/result`.
+  - `/result` (`Result.jsx`, wrapped in `ProtectedRoute`): Renders the animated score ring, matched/missing keyword pills, and automatically calls `POST /save-scan` once for signed-in users (unless opened from history with `fromHistory: true`).
+  - Unknown paths redirect to `/`.
+- `main.jsx` deliberately omits `React.StrictMode` so the dev-only double-mount does not fire the `/check-resume` `POST` twice.
+- `src/api.js` owns backend HTTP calls (`analyzeResume`, `saveScan`, `fetchHistory`, `parseScore`), deriving `API_BASE` by stripping `/check-resume` from `import.meta.env.VITE_API_URL`.
+- `src/lib/supabaseClient.js` initializes the Supabase client from `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; `src/lib/useSession.js` subscribes to `supabase.auth.onAuthStateChange`; `src/components/ProtectedRoute.jsx` redirects unauthenticated visitors to `/login`.
+- Animations use GSAP (`src/lib/gsap.js`, `src/components/Backdrop.jsx`, `Landing.jsx`, `Loading.jsx`, `Result.jsx`).
+- `frontend/vercel.json` rewrites non-asset paths to `/index.html` so deep links and refreshes on `/dashboard`, `/loading`, or `/result` work in production.
 
 ## Backend architecture
 
@@ -52,6 +60,8 @@ flowchart LR
 classDiagram
     class AtsCheckerController {
       +generateAtsDetails(MultipartFile file, String desc) ATSDetail
+      +saveScan(SaveScanRequest request) Scan
+      +history(String email) List~Scan~
     }
     class AtsCheckerService {
       +generateAtsDetails(MultipartFile file, String desc) ATSDetail
@@ -60,145 +70,165 @@ classDiagram
       +scanPdfFromFile(MultipartFile file) String
     }
     class KeywordExtractorService {
-      +extractKeywords(String inputText) Set
+      +extractKeywords(String inputText) Set~String~
     }
-    class ATSDetail {
-      +Set totalKeywords
-      +Set unMatchedKeywords
-      +String matchPercentage
+    class ScanService {
+      +saveScan(SaveScanRequest request) Scan
+      +history(String email) List~Scan~
+    }
+    class UserRepository {
+      +findByEmail(String email) Optional~User~
+    }
+    class ScanRepository {
+      +findByUserOrderByCreatedAtDesc(User user) List~Scan~
     }
     AtsCheckerController --> AtsCheckerService
+    AtsCheckerController --> ScanService
     AtsCheckerService --> ScanPdfService
     AtsCheckerService --> KeywordExtractorService
-    AtsCheckerService --> ATSDetail
+    ScanService --> UserRepository
+    ScanService --> ScanRepository
 ```
 
 ### Request lifecycle
 
-1. `AtsCheckerController.generateAtsDetails(file, desc)` receives the multipart request. `@CrossOrigin` allows all origins (`"*"`).
-2. `AtsCheckerService.generateAtsDetails` calls `ScanPdfService.scanPdfFromFile(file)`.
-3. `ScanPdfService` loads the PDF with `PDDocument.load(file.getInputStream())`, extracts text with `PDFTextStripper`, lowercases it, and closes the document.
-4. `KeywordExtractorService.extractKeywords(desc)` tokenizes and POS-tags the description, keeps noun/adjective tokens, removes stopwords, and returns a `LinkedHashSet<String>`.
-5. `AtsCheckerService` iterates the keywords, lowercases each, and checks `pdfContent.contains(keyword)`.
-6. Matched and unmatched sets are built. The percentage is `matched / total * 100`, formatted to two decimals and suffixed with `"% of keywords matched"`.
-7. The controller returns `ATSDetail`, serialized by Jackson.
+#### Resume analysis (`POST /check-resume`)
+1. `AtsCheckerController.generateAtsDetails(file, desc)` receives the `multipart/form-data` request.
+2. `AtsCheckerService.generateAtsDetails` calls `ScanPdfService.scanPdfFromFile(file)` to extract and lowercase text with `PDDocument.load` and `PDFTextStripper`.
+3. `KeywordExtractorService.extractKeywords(desc)` tokenizes and POS-tags the job description, keeps noun/adjective tokens, removes stopwords, and returns a `LinkedHashSet<String>`.
+4. `AtsCheckerService` lowercases each keyword and checks `pdfContent.contains(keyword)` to partition matched and unmatched sets.
+5. Match percentage is computed as `matched / total * 100`, formatted to two decimals, and suffixed with `"% of keywords matched"` in `ATSDetail`.
+
+#### Scan persistence (`POST /save-scan`) and history (`GET /history`)
+1. `ScanService.saveScan(request)` validates that `email` is non-blank (throwing `ResponseStatusException(HttpStatus.BAD_REQUEST)` otherwise), looks up `User` by email via `UserRepository.findByEmail`, or creates and saves a new `User` row.
+2. It maps `fileName`, `matchPercentage`, `totalKeywords`, `matchedKeywords`, and `unmatchedKeywords` into a new `Scan` entity and persists it via `ScanRepository.save`.
+3. `ScanService.history(email)` validates `email` is non-blank, looks up the `User`, and returns `ScanRepository.findByUserOrderByCreatedAtDesc(user)` (or an empty list if the email is not found).
 
 ### Keyword extraction details
 
-- Models and stopwords are loaded once at startup by an instance `@PostConstruct` method (`init`) from the classpath using `getClass().getResourceAsStream("/en-token.bin")`, `getClass().getResourceAsStream("/en-pos-maxent.bin")` and `getClass().getResourceAsStream("/stopwords.txt")`. A missing resource throws `IllegalStateException`. Streams are closed with try-with-resources.
-- `stopwords.txt` is read with `IOUtils.readLines`.
+- Models and stopwords are loaded once at startup by `@PostConstruct init()` from the classpath (`/en-token.bin`, `/en-pos-maxent.bin`, `/stopwords.txt`). Missing resources throw `IllegalStateException`.
 - Tokens tagged `N*` (nouns) or `J*` (adjectives) are kept.
 - Tokens containing `/` are split and added without lowercasing or stopword filtering.
-- Other tokens have non-alphanumeric characters replaced, are lowercased, and are skipped if present in the stopword list.
-- Output order follows insertion order (`LinkedHashSet`).
+- Other tokens have bracketed tags and non-alphanumeric characters stripped, are lowercased, and are filtered against `stopwords.txt`.
 
 ### Matching details
 
-- The resume text is lowercased in `ScanPdfService`.
-- Each keyword is lowercased before comparison.
-- Matching is a raw substring test (`String.contains`), not a token or phrase match.
-- `totalKeywords` retains the extracted casing; `unMatchedKeywords` is lowercased.
-- The list of matched keywords is computed locally but is not part of the response.
+- Matching is a raw substring test (`String.contains`) on lowercased PDF text and lowercased keywords, not a word-boundary or phrase match.
+- `totalKeywords` retains extracted casing; `unMatchedKeywords` is lowercased.
+- Matched keywords are computed locally in `AtsCheckerService` and are not returned in `ATSDetail` (the frontend derives them by subtracting `unMatchedKeywords` from `totalKeywords`, and sends all three lists to `/save-scan`).
 
 ## Database architecture
 
-None. The project has no datasource configuration, JPA/Hibernate dependency, schema, migration tool, or repository interfaces. All data is held in memory for the duration of a request.
+PostgreSQL (hosted on Supabase) accessed via Spring Data JPA (`spring.jpa.hibernate.ddl-auto=update`, `PostgreSQLDialect`). There is no Flyway/Liquibase migration tool. `AtsCheckerApplication` pins the JVM default timezone to `UTC` at startup because PgJDBC sends it in the startup packet and PostgreSQL rejects legacy zone IDs such as `Asia/Calcutta`.
 
-## Important entities and relationships
-
-`ATSDetail` is the only data model. It is a non-persisted response DTO with three fields:
+### Entities and relationships
 
 ```mermaid
-classDiagram
-    class ATSDetail {
-      +Set~String~ totalKeywords
-      +Set~String~ unMatchedKeywords
-      +String matchPercentage
+erDiagram
+    users ||--o{ scans : "has"
+    users {
+      uuid id PK
+      varchar email UK
+      timestamptz created_at
+    }
+    scans {
+      uuid id PK
+      uuid user_id FK
+      varchar file_name
+      double precision match_percentage
+      text[] total_keywords
+      text[] matched_keywords
+      text[] unmatched_keywords
+      timestamptz created_at
     }
 ```
+
+- `User` (`users` table—`user` is reserved in PostgreSQL): `UUID id`, unique non-null `email`, `Instant createdAt` (`@CreationTimestamp`).
+- `Scan` (`scans` table): `UUID id`, `@ManyToOne(fetch = FetchType.LAZY, optional = false)` `User user` (`@JsonIgnore` so `User` is not serialized in responses), `String fileName`, `Double matchPercentage`, `List<String>` fields stored as PostgreSQL `text[]` columns (`totalKeywords`, `matchedKeywords`, `unmatchedKeywords`), and `Instant createdAt`.
+- DTOs: `ATSDetail` (`totalKeywords`, `unMatchedKeywords`, `matchPercentage`) and `SaveScanRequest` (`email`, `fileName`, `matchPercentage`, `totalKeywords`, `matchedKeywords`, `unmatchedKeywords`).
 
 ## API communication flow
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant B as Browser (index.html)
+    participant FE as React SPA (Vercel)
     participant C as AtsCheckerController
-    participant S as AtsCheckerService
-    participant P as ScanPdfService
-    participant K as KeywordExtractorService
-    B->>C: POST /check-resume (file, desc)
-    C->>S: generateAtsDetails(file, desc)
-    S->>P: scanPdfFromFile(file)
-    P-->>S: lowercased PDF text
-    S->>K: extractKeywords(desc)
-    K-->>S: keyword set
-    S->>S: contains() match + percentage
-    S-->>C: ATSDetail
-    C-->>B: JSON response
+    participant AS as AtsCheckerService
+    participant SS as ScanService
+    participant DB as PostgreSQL (Supabase)
+    FE->>C: POST /check-resume (file, desc)
+    C->>AS: generateAtsDetails(file, desc)
+    AS-->>C: ATSDetail
+    C-->>FE: JSON (totalKeywords, unMatchedKeywords, matchPercentage)
+    FE->>C: POST /save-scan (SaveScanRequest)
+    C->>SS: saveScan(request)
+    SS->>DB: Upsert User + Insert Scan
+    DB-->>SS: Scan
+    SS-->>C: Scan
+    C-->>FE: JSON (Scan without user)
 ```
 
-### Endpoint contract
+### Endpoint contracts
 
-| Property | Value |
-|---|---|
-| Method | `POST` |
-| Path | `/check-resume` |
-| Content type | `multipart/form-data` |
-| Request fields | `file` (PDF), `desc` (job description text) |
-| Success response | `{"totalKeywords": [...], "unMatchedKeywords": [...], "matchPercentage": "..."}` |
-| CORS | `*` (all origins) |
-| Authentication | None |
-| Error response | Spring Boot default error response; no custom schema |
+| Endpoint | Method | Content / Params | Response | Auth / Error behavior |
+|---|---|---|---|---|
+| `/check-resume` | `POST` | `multipart/form-data`: `file` (PDF), `desc` (text) | `ATSDetail` JSON | Public; `IOException` surfaces as Spring 500 |
+| `/save-scan` | `POST` | `application/json`: `SaveScanRequest` | `Scan` JSON (flat, no `user`) | Public (client-supplied email); 400 if `email` blank |
+| `/history` | `GET` | Query param: `email` | `List<Scan>` JSON (newest first, or `[]`) | Public (client-supplied email); 400 if `email` blank |
 
 ## Authentication and authorization flow
 
-None implemented. The endpoint is public and unauthenticated. CORS is a browser access-control mechanism, not authentication. There are no users, roles, tokens, sessions, or protected routes.
+Authentication is **client-side only** via Supabase Auth (`Login.jsx`, `useSession.js`, `ProtectedRoute.jsx`) supporting Google OAuth and email/password.
+
+- On the frontend, `ProtectedRoute` restricts `/dashboard`, `/loading`, and `/result` to visitors with an active Supabase session.
+- On the backend, **no authentication or JWT verification exists**. All endpoints are public, and `/save-scan` and `/history` trust the `email` supplied by the client. CORS is restricted via `CorsConfig` (`cors.allowed-origins`) to the deployed Vercel origin and localhost dev origins, while server-side JWT verification remains pending for production hardening.
 
 ## External integrations
 
 | Integration | Type | Notes |
 |---|---|---|
-| OpenNLP models | Classpath resources | `en-token.bin`, `en-pos-maxent.bin`; read from the JAR classpath |
-| Stopword list | Classpath resource | `stopwords.txt` |
-| PDFBox | Library | Local, no network |
-| iStockPhoto background | Browser only | Hardcoded URL in `index.html`; not used by the backend |
-
-The backend makes no outbound network calls.
+| OpenNLP models & stopwords | Classpath resources | `en-token.bin`, `en-pos-maxent.bin`, `stopwords.txt` bundled in the JAR |
+| Apache PDFBox | Library | In-memory PDF parsing, no network |
+| Supabase Auth | Frontend SDK | Google OAuth and email/password via `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` |
+| Supabase PostgreSQL | Backend JDBC | Connected via `DB_URL`, `DB_USER`, `DB_PASSWORD` (IPv4 session pooler required on IPv4-only hosts) |
 
 ## Deployment topology
 
 ```mermaid
 flowchart LR
     U["Browser"] -->|"GET /"| V["Vercel: React SPA (frontend/dist)"]
-    V -->|"POST /check-resume (file, desc)"| R["Render: Docker container"]
-    R -->|"ATSDetail JSON"| V
+    U -->|"Auth"| SA["Supabase Auth"]
+    V -->|"HTTPS API calls"| R["Render: Docker container (Spring Boot)"]
+    R -->|"PgJDBC"| DB["Supabase PostgreSQL"]
 ```
 
-- Frontend: Vercel, Hobby plan, project `resume_analyzer`. Root directory `frontend/`, framework preset Vite, build `npm run build`, output `dist`. The SPA is served at the root URL with a rewrite to `index.html` for client-side routes.
-- Backend: Render web service, Docker runtime, free instance. The image is built from `Dockerfile` (multi-stage Maven) inside Render; the app binds `$PORT`.
-- The two hosts are different origins, which is why CORS `*` is required for the browser call.
-- Free Render instances suspend after inactivity; the first request afterwards waits for a cold start.
+- **Frontend**: Vercel, project `resume_analyzer`, root directory `frontend/`, Vite preset (`npm run build` → `dist/`), with `frontend/vercel.json` rewriting routes to `/index.html`.
+- **Backend**: Render web service using the multi-stage `Dockerfile` (Maven 3.9 + Temurin 17 JRE), binding `$PORT`. Free Render instances suspend after inactivity, causing a cold start on the next request.
 
 ## Configuration
 
-- `src/main/resources/application.properties`: `server.port=${PORT:8001}` — binds Render's `PORT` variable, falls back to 8001 locally.
-- Resource names and the CORS origin are hardcoded in Java source.
-- No Spring profiles, environment variable files, or `.env` examples exist.
+- `src/main/resources/application.properties`:
+  - `server.port=${PORT:8001}`
+  - `spring.datasource.url=${DB_URL}`
+  - `spring.datasource.username=${DB_USER:postgres}`
+  - `spring.datasource.password=${DB_PASSWORD}`
+  - `spring.jpa.hibernate.ddl-auto=update`
+  - `spring.jpa.database-platform=org.hibernate.dialect.PostgreSQLDialect`
+  - `cors.allowed-origins=${CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,https://resumeanalyzer-srk-8991.vercel.app}`
+- `frontend/.env`: `VITE_API_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (Vite inlines `VITE_*` variables at build time).
 
 ## Important architectural decisions (as currently implemented)
 
 | Decision | Implementation | Consequence |
 |---|---|---|
-| POS-based keyword extraction | Keep nouns/adjectives, drop other tags | Captures domain terms but loses verbs and multi-word phrases |
-| Substring matching | `pdfContent.contains(keyword)` | Simple, but causes false positives and misses format variants |
-| Static frontend served separately | `index.html` plus permissive CORS (`*`) | Works from any origin, including a cloud frontend |
-| Classpath model loading | `getResourceAsStream("/en-token.bin")` etc. | Runs from any working directory and from inside the packaged JAR |
-| Stateless, no persistence | In-memory per request | Simple, but no history or user accounts |
-| No automated tests | No `src/test` | Behavior is verified manually only |
+| POS-based keyword extraction | Keep nouns (`N*`) and adjectives (`J*`), drop other tags | Captures domain terms but misses verbs and multi-word phrases |
+| Substring matching | `pdfContent.contains(keyword)` | Simple, but causes false positives (e.g., `java` in `javascript`) and `NaN` on 0 keywords |
+| Classpath model loading | `getResourceAsStream("/en-token.bin")` etc. | Runs from any working directory and inside the packaged JAR |
+| Client-side-only auth | Supabase Auth in React SPA; unauthenticated Spring endpoints | Fast iteration, but `/save-scan` and `/history` trust client-supplied email |
+| JPA `text[]` columns + UTC pin | `Scan` maps keyword lists to `text[]`; `AtsCheckerApplication` pins UTC | Matches Supabase schema and avoids PgJDBC timezone rejection |
+| No automated tests | No `src/test` directory | Behavior is verified manually via builds and smoke tests |
 
 ## Verification status
 
-Verified by running on 2026-12-08: Maven build, application startup on port 8001, PDF extraction, keyword extraction, matching, JSON response, and CORS (`Access-Control-Allow-Origin: *` for a third-party origin). The repackaged JAR was started from a directory other than the repository root and still served a successful request, confirming classpath model loading.
-
-Not verified: Docker container startup, full browser UI flow, scanned/image-only PDFs, concurrent request behavior, and memory usage under load.
+See `docs/tracking.md` for detailed verification logs. Both the core `/check-resume` analysis flow and the `/save-scan` + `/history` persistence flow against PostgreSQL (local Docker and live Supabase via the IPv4 session pooler) have been verified via builds and API smoke tests; full authenticated browser sign-in end-to-end and Docker container execution remain unverified.
